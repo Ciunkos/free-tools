@@ -84,6 +84,7 @@ export const FOOTER_GROUPS = [
     L(P('Character counter', 'Licznik znaków'), P('/free-tools/character-counter', '/darmowe-narzedzia/licznik-znakow')),
     L(P('Base64 encode and decode', 'Base64: koduj i dekoduj'), P('/free-tools/base64-encode-decode', '/darmowe-narzedzia/base64-koduj-dekoduj')),
     L(P('File converter', 'Konwerter plików'), P('/free-tools/converter', '/darmowe-narzedzia/konwerter')),
+    L(P('Markdown editor', 'Edytor Markdown'), P('/free-tools/markdown-editor', '/darmowe-narzedzia/edytor-markdown')),
     L(P('All free tools', 'Wszystkie darmowe narzędzia'), P('/free-tools', '/darmowe-narzedzia'))
   ] },
   { id: 'calc', title: P('Calculators', 'Kalkulatory'), hub: P('/software-cost-estimator', '/ile-kosztuje-aplikacja'), links: [
@@ -105,6 +106,8 @@ export const FOOTER_GROUPS = [
     L(P('Agent skills', 'Skille dla agentów'), P('/skills', '/skille')),
     L('/przemo skill', P('/skills/przemo', '/skille/przemo')),
     L('/indexnow skill', P('/skills/indexnow', '/skille/indexnow')),
+    L('/business-idea-validator skill', P('/skills/business-idea-validator', '/skille/business-idea-validator')),
+    L('/update-dependencies skill', P('/skills/update-dependencies', '/skille/update-dependencies')),
     L(P('AI engineering glossary', 'Słownik pojęć AI'), P('/glossary', '/slownik')),
     L('PostHog Blocker', 'https://github.com/Ciunkos/posthog-blocker'),
     L('Open source', P('/open-source', '/open-source-pl')),
@@ -149,7 +152,10 @@ export const FOOTER_GROUPS = [
     L(P('Work and office memes', 'Memy o pracy i korpo'), P('/memelib/collections/work-and-office', '/memylib/kolekcje/praca-i-korpo')),
     L(P('AI and coding memes', 'Memy o AI i programowaniu'), P('/memelib/collections/ai-and-coding', '/memylib/kolekcje/ai-i-programowanie')),
     L(P('Polish memes', 'Polskie memy'), P('/memelib/collections/polish-memes', '/memylib/kolekcje/polskie-memy')),
-    L(P('Przemo on Flack', 'Przemo na Flacku'), '/przemo')
+    L(P('Przemo on Flack', 'Przemo na Flacku'), '/przemo'),
+    L(P('Przemo Call: English practice', 'Przemo Call: angielski na wideo'), '/avatar'),
+    L(P('CodeWarriors: coding arena', 'CodeWarriors: arena programistów'), '/codewarriors'),
+    L('Sliding Puzzle', '/sliding-puzzle')
   ] },
   { id: 'learn', title: P('Articles', 'Artykuły'), hub: P('/'), links: [
     L(P('Coding is dead. Long live the Forward Deployed Engineer', 'Koniec klepania kodu. Niech żyje Forward Deployed Engineer'), P('/forward-deployed-engineer-coding-is-dead', '/forward-deployed-engineer-koniec-klepania-kodu')),
