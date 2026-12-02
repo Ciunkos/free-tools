@@ -1,5 +1,5 @@
 /* app.mjs: the Markdown editor. A plain textarea works from the first paint; Monaco (vendor/monaco.js) replaces it
-   when it arrives, except on phones, where the system text field types better. The preview renders on every change
+   when it arrives, on phones too. The preview renders on every change
    (render.mjs + DOMPurify), keeps unchanged blocks, and scrolls with the editor. Files open and save the Excalidraw
    way (fs.mjs), the draft and settings live in IndexedDB (store.mjs), and nothing is ever sent anywhere. */
 import { $, $$, track, strings, toast, download, debounce } from '../kit.mjs';
@@ -24,8 +24,6 @@ const WELCOME = MAC ? U.welcome : U.welcome.replace(/⌘/g, 'Ctrl+');
 const app = $('#md-app'), doc = $('#md-doc'), preview = $('#md-preview'), ta = $('#md-text'), nameEl = $('#md-name'), gutter = $('#md-gutter');
 const narrow = matchMedia('(max-width: 760px)');
 const mqDark = matchMedia('(prefers-color-scheme: dark)');
-/* Phones and small tablets keep the native text field: autocorrect, dictation and selection handles work there. */
-const NATIVE = matchMedia('(pointer: coarse)').matches && !matchMedia('(min-width: 900px)').matches;
 
 const S = { name: UNTITLED, handle: null, disk: null, view: 'split', split: 50, theme: 'auto', sync: true, focus: false };
 let ed = null, monaco = null, focusKey = null;
@@ -621,8 +619,9 @@ async function startMonaco() {
   ta.remove();
   const e = m.editor.create(host, {
     value, language: 'markdown', theme: dark() ? 'md-dark' : 'md-light', ariaLabel: U.editor,
-    fontFamily: FONT, fontSize: 15, lineHeight: 24, letterSpacing: 0, fontLigatures: false,
-    wordWrap: 'on', wrappingIndent: 'same', wrappingStrategy: 'simple', minimap: { enabled: false }, lineNumbers: 'on', lineNumbersMinChars: 3, lineDecorationsWidth: 14,
+    /* 16px on phones: iOS zooms the page into any text field set smaller. */
+    fontFamily: FONT, fontSize: narrow.matches ? 16 : 15, lineHeight: narrow.matches ? 25 : 24, letterSpacing: 0, fontLigatures: false,
+    wordWrap: 'on', wrappingIndent: 'same', wrappingStrategy: 'simple', minimap: { enabled: false }, lineNumbers: narrow.matches ? 'off' : 'on', lineNumbersMinChars: 3, lineDecorationsWidth: narrow.matches ? 6 : 14,
     glyphMargin: false, folding: false, renderLineHighlight: 'line', renderLineHighlightOnlyWhenFocus: true, scrollBeyondLastLine: true, padding: { top: 20, bottom: 20 },
     automaticLayout: true, smoothScrolling: true, cursorBlinking: 'smooth', cursorSmoothCaretAnimation: 'on', cursorWidth: 2,
     overviewRulerLanes: 0, overviewRulerBorder: false, hideCursorInOverviewRuler: true, scrollbar: { verticalScrollbarSize: 10, horizontalScrollbarSize: 10, useShadows: false, alwaysConsumeMouseWheel: false },
@@ -632,6 +631,8 @@ async function startMonaco() {
     tabSize: 2, insertSpaces: true, detectIndentation: false, autoClosingBrackets: 'languageDefined', autoClosingQuotes: 'never', dragAndDrop: true, dropIntoEditor: { enabled: false },
     contextmenu: true, fixedOverflowWidgets: true, accessibilitySupport: 'auto'
   });
+  /* Rotating a tablet or resizing a window moves between the phone and desktop layouts. */
+  narrow.addEventListener('change', () => e.updateOptions({ fontSize: narrow.matches ? 16 : 15, lineHeight: narrow.matches ? 25 : 24, lineNumbers: narrow.matches ? 'off' : 'on', lineDecorationsWidth: narrow.matches ? 6 : 14 }));
   const model = e.getModel();
   model.setEOL(m.editor.EndOfLineSequence.LF);
   focusKey = e.createContextKey('mdFocus', S.focus);
@@ -705,5 +706,5 @@ setSplit(S.split); setView(S.view); setTheme(S.theme);
     });
     render();
   }).catch(() => {});
-  if (!NATIVE) startMonaco().catch(() => { /* the textarea keeps working */ });
+  startMonaco().catch(() => { /* the textarea keeps working */ });
 })();

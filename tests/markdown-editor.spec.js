@@ -3,7 +3,7 @@
    the draft survives a reload, Save writes to the same file through the File System Access API (mocked pickers),
    Safari-style browsers get a download, Copy for email puts inline-styled HTML and the Markdown on the clipboard,
    KaTeX and Mermaid load only when used, preview HTML is sanitised, task boxes tick the source, dark theme. */
-import { test, expect } from '@playwright/test';
+import { test, expect, devices } from '@playwright/test';
 
 const URL = '/free-tools/markdown-editor';
 /* The Desktop Chrome device reports Windows, so Monaco and the page use Ctrl. */
@@ -201,4 +201,27 @@ test('menus open, close with Escape, and the theme can be forced dark', async ({
   await expect(page.locator('#md-keys')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.locator('#md-keys')).toBeHidden();
+});
+
+test.describe('on a phone', () => {
+  const { viewport, userAgent, deviceScaleFactor, isMobile, hasTouch } = devices['Pixel 7'];
+  test.use({ viewport, userAgent, deviceScaleFactor, isMobile, hasTouch });
+
+  test('Monaco loads with a 16px font (no iOS zoom), typing renders, Edit and Preview switch', async ({ page }) => {
+    await page.goto(URL);
+    await expect(page.locator('.monaco-editor')).toBeVisible({ timeout: 15000 });
+    /* Monaco re-renders its lines while it settles, so read the stable container and retry. */
+    await expect.poll(() => page.locator('.monaco-editor .view-lines').evaluate((el) => getComputedStyle(el).fontSize)).toBe('16px');
+    await expect(page.locator('.monaco-editor .line-numbers')).toHaveCount(0);
+    await page.locator('.monaco-editor .view-lines').tap();
+    await page.keyboard.press('Control+a');
+    await page.keyboard.insertText('# On the go\n\n- [ ] reply');
+    await page.locator('.md-view[data-view="preview"]').tap();
+    await expect(page.locator('#md-doc [data-h="1"]')).toHaveText('On the go');
+    await expect(page.locator('#md-editor')).toBeHidden();
+    await page.locator('.md-view[data-view="edit"]').tap();
+    await expect(page.locator('#md-preview')).toBeHidden();
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow).toBeLessThanOrEqual(0);
+  });
 });

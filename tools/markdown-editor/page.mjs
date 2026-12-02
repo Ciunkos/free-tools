@@ -143,7 +143,7 @@ const C = {
       { q: 'Which Markdown does it support?', a: 'CommonMark plus GitHub extensions: tables, task lists, strikethrough, autolinks and footnotes, and HTML such as `<details>` or `<kbd>`. Code blocks are highlighted for about 80 languages. Math uses KaTeX, diagrams use Mermaid.' },
       { q: 'Can I export to PDF or HTML?', a: 'Yes. In the **⋯** menu, **Save as PDF** opens your browser’s print dialog with only the preview on the page, and **Download HTML** saves a standalone HTML file with the styles included.' },
       { q: 'Does it work offline?', a: 'Once the page has loaded you can keep writing, saving and copying without internet. Math and diagrams load the first time a document uses them, so that first time needs a connection.' },
-      { q: 'Why the VS Code editor?', a: 'It is Monaco, the editor inside VS Code, so multiple cursors, find and replace, the command palette (F1), moving lines with Alt+arrows and the rest of those shortcuts work the same. On phones the page uses the system text field instead, for better typing, dictation and autocorrect.' },
+      { q: 'Why the VS Code editor?', a: 'It is Monaco, the editor inside VS Code, so multiple cursors, find and replace, the command palette (F1), moving lines with Alt+arrows and the rest of those shortcuts work the same. It works on phones and tablets too, with a larger font so the page does not zoom while you type.' },
       { q: 'Are images in the preview safe?', a: 'Images you link to load from their own sites, like on any web page. Scripts never run: everything the preview shows is cleaned by DOMPurify first, so a Markdown file from someone else cannot run code in this page.' }
     ]
   },
@@ -220,7 +220,7 @@ const C = {
       { q: 'Jaki Markdown obsługuje?', a: 'CommonMark z rozszerzeniami GitHuba: tabele, listy zadań, przekreślenie, automatyczne linki i przypisy, a także HTML, na przykład `<details>` albo `<kbd>`. Bloki kodu są kolorowane dla około 80 języków. Wzory obsługuje KaTeX, diagramy Mermaid.' },
       { q: 'Czy mogę wyeksportować do PDF albo HTML?', a: 'Tak. W menu **⋯** opcja **Zapisz jako PDF** otwiera okno drukowania przeglądarki z samym podglądem, a **Pobierz HTML** zapisuje samodzielny plik HTML razem ze stylami.' },
       { q: 'Czy działa bez internetu?', a: 'Po załadowaniu strony możesz dalej pisać, zapisywać i kopiować bez internetu. Wzory i diagramy ładują się za pierwszym razem, gdy dokument ich używa, więc wtedy potrzebne jest połączenie.' },
-      { q: 'Dlaczego edytor z VS Code?', a: 'To Monaco, edytor z VS Code, więc wiele kursorów, znajdź i zamień, paleta poleceń (F1), przesuwanie wierszy Alt+strzałkami i reszta tych skrótów działa tak samo. Na telefonie strona używa systemowego pola tekstowego, żeby pisanie, dyktowanie i autokorekta działały lepiej.' },
+      { q: 'Dlaczego edytor z VS Code?', a: 'To Monaco, edytor z VS Code, więc wiele kursorów, znajdź i zamień, paleta poleceń (F1), przesuwanie wierszy Alt+strzałkami i reszta tych skrótów działa tak samo. Działa też na telefonach i tabletach, z większą czcionką, żeby strona nie powiększała się podczas pisania.' },
       { q: 'Czy obrazki w podglądzie są bezpieczne?', a: 'Obrazki, do których linkujesz, ładują się z ich stron, jak na każdej stronie internetowej. Skrypty nigdy się nie uruchamiają: wszystko, co pokazuje podgląd, najpierw czyści DOMPurify, więc plik Markdown od kogoś innego nie uruchomi kodu na tej stronie.' }
     ]
   }
