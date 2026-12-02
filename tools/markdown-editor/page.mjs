@@ -72,12 +72,12 @@ const WELCOME = {
 
 const C = {
   en: {
-    title: 'Markdown Editor with Live Preview: Free, Private, Saves to Disk',
+    title: 'Online Markdown Editor with Live Preview: Free, Saves to Disk',
     ogTitle: 'Markdown editor with live preview that saves to a real file',
-    metaDescription: 'Free online Markdown editor with live preview. VS Code editing, save to the same .md file on disk, copy formatted text into Gmail or Slack. No sign-up.',
+    metaDescription: 'Free online Markdown editor with live preview. Save .md files straight to disk, paste formatted text into Gmail or Slack, export PDF or HTML. No sign-up.',
     crumb: 'Markdown editor',
-    h1: 'Markdown editor with live preview',
-    lead: 'The editor above is the VS Code editor (Monaco) with a live GitHub-style preview. Open a `.md` file, write, and **Save** puts it back in the same file on your disk, like a desktop app. **Copy for email** pastes your text into Gmail, Outlook or Slack with the formatting intact. Free, no sign-up, and nothing you write leaves your browser.',
+    h1: 'Online Markdown editor with live preview',
+    lead: 'A free online Markdown editor: write in Monaco, the editor from VS Code, and a live GitHub-style preview follows beside it. **Save** writes back to the same `.md` file on your disk, like a desktop app, and **Copy for email** pastes into Gmail, Outlook or Slack with the formatting intact. No sign-up, and nothing you write leaves your browser.',
     przemo: 'I write in Markdown all day: notes from calls, email drafts, long Slack messages I want to read once more before sending. I kept opening the same preview site. Plain, fine, but every time it was download, find the file, rename it, and copying the result into Gmail lost the formatting.\n\nSo I built the editor I wanted. The VS Code editor, because my fingers know it. Save that writes back to the same file. A copy button made for email. And white, quiet, nothing else on screen. I use it every day.',
     ui: {
       app: 'Markdown editor', file: 'File name', unsaved: 'Unsaved changes', home: 'Free tools',
@@ -110,6 +110,14 @@ const C = {
       ['Save to your disk', 'The first **Save** asks where to put the file and suggests a name from your first heading. After that **⌘S** (Ctrl+S) writes to the same file, without a dialog.'],
       ['Send it', '**Copy for email** puts formatted text on the clipboard for Gmail, Outlook, Apple Mail, Slack, Google Docs or Notion. Or copy the HTML, download an HTML file, or save a PDF.']
     ],
+    start: 'Start writing',
+    usesH: 'What it is good for',
+    uses: [
+      ['Daily notes', 'Keep one `notes.md` and open it each morning. Every **Save** goes to that file on your disk, where your backups and sync already are.'],
+      ['Email drafts', 'Draft a long email with headings and lists, read it once in the preview, then **Copy for email** and paste into Gmail, Outlook or Apple Mail.'],
+      ['Long Slack messages', 'Write it here first, where Enter adds a line instead of sending. Lists, links and code blocks paste into Slack formatted.'],
+      ['README files and docs', 'Preview a `README.md` with GitHub Flavored Markdown: tables, task lists, footnotes, highlighted code and Mermaid diagrams.']
+    ],
     saveH: 'Saving works like a desktop app',
     saveP: [
       'In Chrome, Edge, Opera and other Chromium browsers the editor uses the File System Access API. When you open or save a file, the browser lets the page write to that one file, and nothing else. A dot next to the name means there are changes not yet on disk. The browser remembers the file, so after a reload the next Save asks once for permission and writes to it again.',
@@ -121,39 +129,45 @@ const C = {
     cheatH: 'Markdown cheat sheet',
     cheatHead: ['You type', 'You get'],
     cheat: [
-      ['`# Heading` … `###### Heading`', 'Headings, level 1 to 6'],
-      ['`**bold**`, `*italic*`, `~~strike~~`', '**bold**, *italic*, strikethrough'],
-      ['`[text](https://…)`, `![alt](image.png)`', 'A link, an image'],
-      ['`- item`, `1. item`', 'Bulleted and numbered lists (Enter continues them)'],
-      ['`- [ ] task`, `- [x] done`', 'A task list; click a box in the preview to tick it'],
-      ['`> quote`', 'A quote'],
-      ['`` `code` ``, three backticks and a language', 'Inline code, a highlighted code block'],
-      ['`| a | b |` and `|---|---|`', 'A table'],
-      ['`text[^1]` and `[^1]: note`', 'A footnote'],
-      ['`$E=mc^2$`, `$$ … $$`', 'Math (KaTeX)'],
-      ['A code block marked `mermaid`', 'A diagram: flowchart, sequence, Gantt, pie and more'],
-      ['`---`', 'A horizontal line']
+      [['# Heading', '## Heading', '###### Heading'], 'Headings, level 1 to 6'],
+      [['**bold**', '*italic*', '~~strike~~'], 'Bold, italic and struck-through text'],
+      [['[text](https://example.com)'], 'A link'],
+      [['![alt text](image.png)'], 'An image'],
+      [['- item', '1. item'], 'Bulleted and numbered lists; Enter continues them'],
+      [['- [ ] task', '- [x] done'], 'A task list; tick the boxes in the preview'],
+      [['> quote'], 'A quote'],
+      [['`code`'], 'Inline code'],
+      [['```js'], 'A code block highlighted for that language, closed by three backticks'],
+      [['| a | b |', '|---|---|'], 'A table: a header row, a divider, then rows'],
+      [['text[^1]', '[^1]: note'], 'A footnote'],
+      [['$E=mc^2$', '$$ … $$'], 'Math, inline or on its own line (KaTeX)'],
+      [['```mermaid'], 'A diagram: flowchart, sequence, Gantt, pie and more'],
+      [['<details>'], 'A section that opens on click'],
+      [['---'], 'A horizontal line']
     ],
     faq: [
+      { q: 'What is Markdown?', a: 'Markdown is a way to write formatted text as plain text. A line starting with `#` becomes a heading, words between `**` become bold, and lines starting with `-` become a list. The file stays readable as it is, and apps turn it into clean HTML. README files, notes apps, Slack, GitHub and most documentation use it.' },
       { q: 'Is this Markdown editor free?', a: 'Yes. No account, no ads, no paid tier, no limits. I built it for myself and keep it up for everyone.' },
       { q: 'Is my text uploaded anywhere?', a: 'No. The preview, saving, copying and exporting all happen in your browser. Your draft is kept in this browser’s own storage (IndexedDB) so it survives a closed tab, and you can clear it with **New document** or by clearing site data.' },
       { q: 'How do I save to the same file every time?', a: 'Use Chrome, Edge or another Chromium browser. Open the file with **Open** (or drag it in), or press **Save** once and pick a place. From then on **⌘S** (Ctrl+S on Windows) writes to that file without asking. **Save as** picks a new file.' },
       { q: 'Why does Safari or Firefox download the file instead?', a: 'They do not support the File System Access API that lets a page write to a file on your disk. In those browsers **Save** downloads the current version. Your draft is still saved in the browser as you type.' },
       { q: 'How do I paste Markdown into Gmail with formatting?', a: 'Write in the editor, press **Copy for email** (⌘⇧E, or Ctrl+Shift+E on Windows), and paste into the Gmail compose window. Headings, bold, lists, links, tables and code keep their look. The same works in Outlook, Apple Mail, Slack, Google Docs and Notion.' },
       { q: 'Which Markdown does it support?', a: 'CommonMark plus GitHub extensions: tables, task lists, strikethrough, autolinks and footnotes, and HTML such as `<details>` or `<kbd>`. Code blocks are highlighted for about 80 languages. Math uses KaTeX, diagrams use Mermaid.' },
-      { q: 'Can I export to PDF or HTML?', a: 'Yes. In the **⋯** menu, **Save as PDF** opens your browser’s print dialog with only the preview on the page, and **Download HTML** saves a standalone HTML file with the styles included.' },
+      { q: 'How do I convert Markdown to PDF?', a: 'Write or open your Markdown, then choose **Save as PDF** in the **⋯** menu. Your browser’s print dialog opens with only the preview on the page; pick Save as PDF as the destination. Headings, tables, code and diagrams keep their layout, and short tables and code blocks are kept on one page.' },
+      { q: 'How do I convert Markdown to HTML?', a: '**Download HTML** in the **⋯** menu saves a standalone `.html` file with the styles included. **Copy HTML**, under the arrow next to Copy for email, puts clean HTML on the clipboard for a website or a CMS.' },
       { q: 'Does it work offline?', a: 'Once the page has loaded you can keep writing, saving and copying without internet. Math and diagrams load the first time a document uses them, so that first time needs a connection.' },
-      { q: 'Why the VS Code editor?', a: 'It is Monaco, the editor inside VS Code, so multiple cursors, find and replace, the command palette (F1), moving lines with Alt+arrows and the rest of those shortcuts work the same. It works on phones and tablets too, with a larger font so the page does not zoom while you type.' },
+      { q: 'Why the VS Code editor?', a: 'It is Monaco, the editor inside VS Code, so multiple cursors, find and replace, the command palette (F1), moving lines with Alt+arrows and the rest of those shortcuts work the same. ' },
+      { q: 'Does it work on a phone or tablet?', a: 'Yes. On a phone the editor and the preview each take the whole screen; switch with **Edit** and **Preview** at the top. The editor uses a larger font there so the page does not zoom while you type, and your draft is saved as you go. On iPhone and iPad **Save** downloads the file.' },
       { q: 'Are images in the preview safe?', a: 'Images you link to load from their own sites, like on any web page. Scripts never run: everything the preview shows is cleaned by DOMPurify first, so a Markdown file from someone else cannot run code in this page.' }
     ]
   },
   pl: {
-    title: 'Edytor Markdown z podglądem na żywo: za darmo, zapis na dysk',
+    title: 'Edytor Markdown online z podglądem na żywo: za darmo, zapis na dysk',
     ogTitle: 'Edytor Markdown z podglądem, który zapisuje do prawdziwego pliku',
-    metaDescription: 'Darmowy edytor Markdown online z podglądem na żywo. Edytor z VS Code, zapis do tego samego pliku .md, kopiowanie z formatowaniem do Gmaila i Slacka.',
+    metaDescription: 'Darmowy edytor Markdown online z podglądem na żywo. Zapis plików .md prosto na dysk, kopiowanie z formatowaniem do Gmaila i Slacka, eksport do PDF i HTML.',
     crumb: 'Edytor Markdown',
-    h1: 'Edytor Markdown z podglądem na żywo',
-    lead: 'Powyżej masz edytor z VS Code (Monaco) i podgląd w stylu GitHuba na żywo. Otwórz plik `.md`, pisz, a **Zapisz** wrzuca zmiany do tego samego pliku na dysku, jak w programie na komputer. **Kopiuj do maila** wkleja tekst do Gmaila, Outlooka albo Slacka razem z formatowaniem. Za darmo, bez rejestracji, a to, co piszesz, nie opuszcza przeglądarki.',
+    h1: 'Edytor Markdown online z podglądem na żywo',
+    lead: 'Darmowy edytor Markdown online: piszesz w Monaco, edytorze z VS Code, a obok na żywo zmienia się podgląd w stylu GitHuba. **Zapisz** zapisuje zmiany w tym samym pliku `.md` na dysku, jak program na komputer, a **Kopiuj do maila** wkleja tekst do Gmaila, Outlooka albo Slacka razem z formatowaniem. Bez rejestracji, a to, co piszesz, nie opuszcza przeglądarki.',
     przemo: 'Piszę w Markdown cały dzień: notatki z rozmów, szkice maili, długie wiadomości na Slacku, które chcę przeczytać jeszcze raz przed wysłaniem. Ciągle otwierałem tę samą stronę z podglądem. Prosta, działa, ale za każdym razem: pobierz, znajdź plik, zmień nazwę, a skopiowany do Gmaila tekst gubił formatowanie.\n\nZrobiłem więc edytor, jakiego sam chciałem. Edytor z VS Code, bo palce go znają. Zapis do tego samego pliku. Przycisk do kopiowania zrobiony pod maile. I biało, cicho, nic więcej na ekranie. Używam go codziennie.',
     ui: {
       app: 'Edytor Markdown', file: 'Nazwa pliku', unsaved: 'Niezapisane zmiany', home: 'Darmowe narzędzia',
@@ -187,6 +201,14 @@ const C = {
       ['Zapisz na dysku', 'Pierwsze **Zapisz** pyta, gdzie umieścić plik, i podpowiada nazwę z pierwszego nagłówka. Potem **⌘S** (Ctrl+S) zapisuje do tego samego pliku, bez okna.'],
       ['Wyślij', '**Kopiuj do maila** wrzuca do schowka sformatowany tekst dla Gmaila, Outlooka, Apple Mail, Slacka, Dokumentów Google albo Notion. Możesz też skopiować HTML, pobrać plik HTML albo zapisać PDF.']
     ],
+    start: 'Zacznij pisać',
+    usesH: 'Do czego się przydaje',
+    uses: [
+      ['Codzienne notatki', 'Trzymaj jeden plik `notatki.md` i otwieraj go każdego ranka. Każde **Zapisz** trafia do tego pliku na dysku, tam gdzie już masz kopie zapasowe i synchronizację.'],
+      ['Szkice maili', 'Napisz długi mail z nagłówkami i listami, przeczytaj go raz w podglądzie, a potem **Kopiuj do maila** i wklej do Gmaila, Outlooka albo Apple Mail.'],
+      ['Długie wiadomości na Slacku', 'Napisz je najpierw tutaj, gdzie Enter dodaje wiersz zamiast wysyłać. Listy, linki i bloki kodu wklejają się do Slacka sformatowane.'],
+      ['Pliki README i dokumentacja', 'Podgląd `README.md` z GitHub Flavored Markdown: tabele, listy zadań, przypisy, kolorowany kod i diagramy Mermaid.']
+    ],
     saveH: 'Zapis działa jak w programie na komputer',
     saveP: [
       'W Chrome, Edge, Operze i innych przeglądarkach opartych na Chromium edytor korzysta z File System Access API. Gdy otwierasz albo zapisujesz plik, przeglądarka pozwala stronie zapisywać do tego jednego pliku i do niczego więcej. Kropka przy nazwie znaczy, że są zmiany, których jeszcze nie ma na dysku. Przeglądarka pamięta plik, więc po odświeżeniu strony następne Zapisz raz zapyta o zgodę i znowu zapisze do niego.',
@@ -198,29 +220,35 @@ const C = {
     cheatH: 'Ściągawka Markdown',
     cheatHead: ['Piszesz', 'Dostajesz'],
     cheat: [
-      ['`# Nagłówek` … `###### Nagłówek`', 'Nagłówki, poziomy od 1 do 6'],
-      ['`**pogrubienie**`, `*kursywa*`, `~~skreślenie~~`', '**pogrubienie**, *kursywa*, przekreślenie'],
-      ['`[tekst](https://…)`, `![opis](obraz.png)`', 'Link, obrazek'],
-      ['`- punkt`, `1. punkt`', 'Listy wypunktowane i numerowane (Enter je kontynuuje)'],
-      ['`- [ ] zadanie`, `- [x] zrobione`', 'Lista zadań; kliknij pole w podglądzie, żeby je odhaczyć'],
-      ['`> cytat`', 'Cytat'],
-      ['`` `kod` ``, trzy grawisy i nazwa języka', 'Kod w tekście, blok kodu z kolorowaniem'],
-      ['`| a | b |` i `|---|---|`', 'Tabela'],
-      ['`tekst[^1]` i `[^1]: przypis`', 'Przypis'],
-      ['`$E=mc^2$`, `$$ … $$`', 'Wzory (KaTeX)'],
-      ['Blok kodu oznaczony `mermaid`', 'Diagram: schemat blokowy, sekwencja, Gantt, wykres kołowy i inne'],
-      ['`---`', 'Pozioma linia']
+      [['# Nagłówek', '## Nagłówek', '###### Nagłówek'], 'Nagłówki, poziomy od 1 do 6'],
+      [['**pogrubienie**', '*kursywa*', '~~skreślenie~~'], 'Pogrubienie, kursywa i przekreślenie'],
+      [['[tekst](https://example.com)'], 'Link'],
+      [['![opis](obraz.png)'], 'Obrazek'],
+      [['- punkt', '1. punkt'], 'Listy wypunktowane i numerowane; Enter je kontynuuje'],
+      [['- [ ] zadanie', '- [x] zrobione'], 'Lista zadań; pola odhaczysz w podglądzie'],
+      [['> cytat'], 'Cytat'],
+      [['`kod`'], 'Kod w tekście'],
+      [['```js'], 'Blok kodu kolorowany dla danego języka, zamykany trzema grawisami'],
+      [['| a | b |', '|---|---|'], 'Tabela: wiersz nagłówka, linia podziału, potem wiersze'],
+      [['tekst[^1]', '[^1]: przypis'], 'Przypis'],
+      [['$E=mc^2$', '$$ … $$'], 'Wzór w tekście albo w osobnym wierszu (KaTeX)'],
+      [['```mermaid'], 'Diagram: schemat blokowy, sekwencja, Gantt, wykres kołowy i inne'],
+      [['<details>'], 'Sekcja rozwijana po kliknięciu'],
+      [['---'], 'Pozioma linia']
     ],
     faq: [
+      { q: 'Co to jest Markdown?', a: 'Markdown to sposób pisania sformatowanego tekstu zwykłym tekstem. Wiersz zaczynający się od `#` staje się nagłówkiem, słowa między `**` są pogrubione, a wiersze zaczynające się od `-` tworzą listę. Plik da się czytać bez żadnego programu, a aplikacje zamieniają go w czysty HTML. Używają go pliki README, aplikacje do notatek, Slack, GitHub i większość dokumentacji.' },
       { q: 'Czy ten edytor Markdown jest darmowy?', a: 'Tak. Bez konta, bez reklam, bez płatnej wersji i bez limitów. Zrobiłem go dla siebie i trzymam dla wszystkich.' },
       { q: 'Czy mój tekst jest gdzieś wysyłany?', a: 'Nie. Podgląd, zapis, kopiowanie i eksport dzieją się w przeglądarce. Szkic zostaje w pamięci tej przeglądarki (IndexedDB), więc przetrwa zamknięcie karty; usuniesz go przyciskiem **Nowy dokument** albo czyszcząc dane strony.' },
       { q: 'Jak zapisywać za każdym razem do tego samego pliku?', a: 'Użyj Chrome, Edge albo innej przeglądarki opartej na Chromium. Otwórz plik przyciskiem **Otwórz** (albo go przeciągnij) lub raz naciśnij **Zapisz** i wybierz miejsce. Od tej chwili **⌘S** (Ctrl+S w Windows) zapisuje do tego pliku bez pytania. **Zapisz jako** wybiera nowy plik.' },
       { q: 'Dlaczego Safari albo Firefox pobiera plik?', a: 'Nie obsługują File System Access API, które pozwala stronie zapisywać do pliku na dysku. W tych przeglądarkach **Zapisz** pobiera aktualną wersję. Szkic i tak zapisuje się w przeglądarce na bieżąco.' },
       { q: 'Jak wkleić Markdown do Gmaila z formatowaniem?', a: 'Napisz tekst w edytorze, naciśnij **Kopiuj do maila** (⌘⇧E, w Windows Ctrl+Shift+E) i wklej w oknie nowej wiadomości w Gmailu. Nagłówki, pogrubienia, listy, linki, tabele i kod zachowują wygląd. Tak samo działa w Outlooku, Apple Mail, Slacku, Dokumentach Google i Notion.' },
       { q: 'Jaki Markdown obsługuje?', a: 'CommonMark z rozszerzeniami GitHuba: tabele, listy zadań, przekreślenie, automatyczne linki i przypisy, a także HTML, na przykład `<details>` albo `<kbd>`. Bloki kodu są kolorowane dla około 80 języków. Wzory obsługuje KaTeX, diagramy Mermaid.' },
-      { q: 'Czy mogę wyeksportować do PDF albo HTML?', a: 'Tak. W menu **⋯** opcja **Zapisz jako PDF** otwiera okno drukowania przeglądarki z samym podglądem, a **Pobierz HTML** zapisuje samodzielny plik HTML razem ze stylami.' },
+      { q: 'Jak zamienić Markdown na PDF?', a: 'Napisz albo otwórz tekst w Markdown i wybierz **Zapisz jako PDF** w menu **⋯**. Otworzy się okno drukowania przeglądarki z samym podglądem; jako drukarkę wybierz zapis do PDF. Nagłówki, tabele, kod i diagramy zachowują układ, a krótkie tabele i bloki kodu nie są dzielone między strony.' },
+      { q: 'Jak zamienić Markdown na HTML?', a: '**Pobierz HTML** w menu **⋯** zapisuje samodzielny plik `.html` razem ze stylami. **Kopiuj HTML**, pod strzałką obok Kopiuj do maila, wrzuca czysty HTML do schowka, gotowy na stronę albo do CMS-a.' },
       { q: 'Czy działa bez internetu?', a: 'Po załadowaniu strony możesz dalej pisać, zapisywać i kopiować bez internetu. Wzory i diagramy ładują się za pierwszym razem, gdy dokument ich używa, więc wtedy potrzebne jest połączenie.' },
-      { q: 'Dlaczego edytor z VS Code?', a: 'To Monaco, edytor z VS Code, więc wiele kursorów, znajdź i zamień, paleta poleceń (F1), przesuwanie wierszy Alt+strzałkami i reszta tych skrótów działa tak samo. Działa też na telefonach i tabletach, z większą czcionką, żeby strona nie powiększała się podczas pisania.' },
+      { q: 'Dlaczego edytor z VS Code?', a: 'To Monaco, edytor z VS Code, więc wiele kursorów, znajdź i zamień, paleta poleceń (F1), przesuwanie wierszy Alt+strzałkami i reszta tych skrótów działa tak samo. ' },
+      { q: 'Czy działa na telefonie i tablecie?', a: 'Tak. Na telefonie edytor i podgląd zajmują cały ekran; przełączasz je przyciskami **Edycja** i **Podgląd** na górze. Edytor ma tam większą czcionkę, żeby strona nie powiększała się podczas pisania, a szkic zapisuje się na bieżąco. Na iPhonie i iPadzie **Zapisz** pobiera plik.' },
       { q: 'Czy obrazki w podglądzie są bezpieczne?', a: 'Obrazki, do których linkujesz, ładują się z ich stron, jak na każdej stronie internetowej. Skrypty nigdy się nie uruchamiają: wszystko, co pokazuje podgląd, najpierw czyści DOMPurify, więc plik Markdown od kogoś innego nie uruchomi kodu na tej stronie.' }
     ]
   }
@@ -321,6 +349,11 @@ function body(lang, T) {
   return `
 <section aria-labelledby="how"><h2 id="how">${esc(T.howH)}</h2>
   <ol class="md-steps">${T.steps.map(([h, p]) => `<li><h3>${esc(h)}</h3><p>${inline(p)}</p></li>`).join('')}</ol>
+  <p><a class="btn btn-primary" href="#md-app" data-md-start>${esc(T.start)} ↑</a></p>
+</section>
+
+<section aria-labelledby="uses"><h2 id="uses">${esc(T.usesH)}</h2>
+  <ul class="md-uses">${T.uses.map(([h, p]) => `<li><h3>${esc(h)}</h3><p>${inline(p)}</p></li>`).join('')}</ul>
 </section>
 
 <section aria-labelledby="saving"><h2 id="saving">${esc(T.saveH)}</h2>
@@ -334,12 +367,12 @@ function body(lang, T) {
 <section aria-labelledby="cheat"><h2 id="cheat">${esc(T.cheatH)}</h2>
   <div class="table-wrap" role="region" aria-label="${esc(T.cheatH + (lang === 'pl' ? ': tabela' : ': table'))}" tabindex="0"><table class="md-cheat">
     <thead><tr>${T.cheatHead.map((h) => `<th scope="col">${esc(h)}</th>`).join('')}</tr></thead>
-    <tbody>${T.cheat.map(([a, b]) => `<tr><td>${inline(a)}</td><td>${inline(b)}</td></tr>`).join('')}</tbody>
+    <tbody>${T.cheat.map(([src, b]) => `<tr><td class="md-src">${src.map((c) => `<code>${esc(c)}</code>`).join(' ')}</td><td>${inline(b)}</td></tr>`).join('')}</tbody>
   </table></div>
 </section>
 
 <section aria-labelledby="keys"><h2 id="keys">${esc(T.keysH)}</h2>
-  <div class="table-wrap" role="region" aria-label="${esc(T.keysH + (lang === 'pl' ? ': tabela' : ': table'))}" tabindex="0"><table class="md-cheat">
+  <div class="table-wrap" role="region" aria-label="${esc(T.keysH + (lang === 'pl' ? ': tabela' : ': table'))}" tabindex="0"><table class="md-cheat md-keytable">
     <tbody>${T.keys.map(([k, v]) => `<tr><td class="md-keys" data-keys="${esc(k)}">${kbd(k)}</td><td>${esc(v)}</td></tr>`).join('')}</tbody>
   </table></div>
 </section>`;
@@ -352,8 +385,8 @@ export function render({ lang, wersja, updated }) {
   const ld = [
     { '@context': 'https://schema.org', '@type': 'WebPage', '@id': url, url, name: T.title, description: T.metaDescription, inLanguage: lang, mainEntity: { '@id': url + '#app' }, about: { '@type': 'Thing', name: 'Markdown' } },
     { ...webApp({ id: ID, lang, url, C: T }), featureList: (lang === 'pl'
-      ? ['Edytor Monaco (VS Code)', 'Podgląd na żywo z GitHub Flavored Markdown', 'Zapis do tego samego pliku na dysku (File System Access API)', 'Kopiowanie z formatowaniem do maila i Slacka', 'Eksport do HTML i PDF', 'Wzory KaTeX i diagramy Mermaid', 'Autozapis w przeglądarce']
-      : ['Monaco (VS Code) editor', 'Live GitHub Flavored Markdown preview', 'Save to the same file on disk (File System Access API)', 'Copy formatted text for email and Slack', 'Export to HTML and PDF', 'KaTeX math and Mermaid diagrams', 'Autosave in the browser']) },
+      ? ['Edytor Monaco (VS Code)', 'Podgląd na żywo z GitHub Flavored Markdown', 'Zapis do tego samego pliku na dysku (File System Access API)', 'Kopiowanie z formatowaniem do maila i Slacka', 'Eksport do HTML i PDF', 'Wzory KaTeX i diagramy Mermaid', 'Autozapis w przeglądarce', 'Działa na telefonach i tabletach']
+      : ['Monaco (VS Code) editor', 'Live GitHub Flavored Markdown preview', 'Save to the same file on disk (File System Access API)', 'Copy formatted text for email and Slack', 'Export to HTML and PDF', 'KaTeX math and Mermaid diagrams', 'Autosave in the browser', 'Works on phones and tablets']) },
     faqLd(T.faq)
   ];
   const v = '?v=' + wersja;

@@ -33,6 +33,18 @@ test.beforeEach(async ({ page }) => {
   page.on('pageerror', (e) => { throw e; });
 });
 
+test('Start writing below the fold scrolls back up and puts the cursor in the editor', async ({ page }) => {
+  await page.goto(URL);
+  await expect(page.locator('.monaco-editor')).toBeVisible({ timeout: 15000 });
+  await page.keyboard.press('Alt+3');
+  const start = page.locator('[data-md-start]');
+  await start.scrollIntoViewIfNeeded();
+  await start.click();
+  await expect(page.locator('#md-app')).toHaveAttribute('data-view', 'edit');
+  await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest('.monaco-editor'))).toBe(true);
+  await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
+});
+
 test('Monaco loads, typing updates the preview, counts and cursor follow', async ({ page }) => {
   const errors = [];
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });

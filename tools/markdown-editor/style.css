@@ -137,15 +137,31 @@
 }
 
 /* Page below the app */
-.md-steps { list-style: none; counter-reset: s; padding: 0; margin: 0 0 8px; display: grid; gap: 18px }
-.md-steps li { counter-increment: s; position: relative; padding-left: 48px }
-.md-steps li::before { content: counter(s); position: absolute; left: 0; top: 0; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--surface); border: 1px solid var(--line); font-weight: 700; color: var(--ink) }
-.md-steps p { margin: 0; color: var(--ink2) }
+.md-steps { list-style: none; counter-reset: s; padding: 0; margin: 20px 0 24px; display: grid; gap: 20px }
+.md-steps li { counter-increment: s; position: relative; min-height: 32px; padding-left: 48px }
+.md-steps li::before { content: counter(s); position: absolute; left: 0; top: 0; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--surface); border: 1px solid var(--line); font: 700 .92rem/1 var(--display); color: var(--ink) }
+/* The shared article rule gives every section h3 a 32px top margin; here the title sits level with its number. */
+.ft-article .md-steps h3, .ft-article .md-uses h3 { margin: 0 0 4px }
+.ft-article .md-steps h3 { padding-top: 5px }
+.md-steps p, .md-uses p { margin: 0; color: var(--ink2) }
+.md-uses { list-style: none; padding: 0; margin: 20px 0 8px; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px }
+.md-uses li { padding: 16px 18px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface) }
 .table-wrap { overflow-x: auto; margin: 16px 0 8px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface) }
 .md-cheat { width: 100%; border-collapse: collapse; font-size: .95rem }
 .md-cheat th, .md-cheat td { padding: 10px 14px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line) }
 .md-cheat tr:last-child td { border-bottom: 0 }
 .md-cheat th { font-size: .85rem; color: var(--muted); font-weight: 600 }
-.md-cheat code { font: .88em var(--mono); padding: .1em .35em; border-radius: 5px; background: var(--soft) }
-.md-cheat td:first-child { white-space: nowrap }
-@media (max-width: 640px) { .md-cheat td:first-child { white-space: normal } }
+/* Each snippet and key is one unbreakable chip; the cell wraps between chips, never inside one. */
+.md-cheat :is(code, kbd) { display: inline-block; margin: 1px 0; white-space: pre; line-height: 1.5 }
+.md-cheat code { font: .88em/1.5 var(--mono); padding: .05em .4em; border-radius: 5px; background: var(--soft); color: var(--ink) }
+.md-cheat td:first-child { width: 46% }
+.md-keytable td.md-keys { width: 1%; white-space: nowrap; padding-right: 28px }
+/* Phones: one row per block, the snippet on top and its meaning under it, so nothing scrolls sideways. */
+@media (max-width: 640px) {
+  .md-cheat:not(.md-keytable) thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+  .md-cheat:not(.md-keytable) tr { display: block; padding: 10px 14px; border-bottom: 1px solid var(--line) }
+  .md-cheat:not(.md-keytable) tr:last-child { border-bottom: 0 }
+  .md-cheat:not(.md-keytable) td { display: block; width: auto; padding: 0; border: 0 }
+  .md-cheat:not(.md-keytable) td + td { margin-top: 4px; color: var(--ink2) }
+  .md-keytable td { padding: 9px 12px } .md-keytable td.md-keys { padding-right: 20px }
+}

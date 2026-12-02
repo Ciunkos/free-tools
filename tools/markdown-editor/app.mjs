@@ -387,6 +387,15 @@ function newDoc() {
   track('md_new');
 }
 
+/* "Start writing" below the fold: back to the editor, with the cursor in it. */
+$$('[data-md-start]').forEach((a) => a.addEventListener('click', (e) => {
+  e.preventDefault();
+  scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  if (app.dataset.view === 'preview') setView('edit', true);
+  ed?.focus();
+  track('md_start_from_page');
+}));
+
 nameEl.addEventListener('focus', () => { const dot = nameEl.value.lastIndexOf('.'); requestAnimationFrame(() => nameEl.setSelectionRange(0, dot > 0 ? dot : nameEl.value.length)); });
 nameEl.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); ed?.focus(); } else if (e.key === 'Escape') { nameEl.value = S.name; ed?.focus(); } });
 nameEl.addEventListener('change', () => {
