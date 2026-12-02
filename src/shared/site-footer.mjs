@@ -66,6 +66,7 @@ export const FOOTER_GROUPS = [
     L('Eval Desk', P('/ai-prompt-testing', '/testowanie-promptow-ai')),
     L('Dashboard Desk', P('/posthog-dashboard-generator', '/generator-dashboardu-posthog')),
     L('Vitals Desk', P('/core-web-vitals-monitor', '/monitor-core-web-vitals')),
+    L('SEO Desk', P('/domain-authority-checker', '/autorytet-domeny')),
     L('List Desk', P('/email-list-validator', '/walidacja-listy-email')),
     L('Signature Desk', P('/email-signature-generator', '/generator-stopki-email'))
   ] },
