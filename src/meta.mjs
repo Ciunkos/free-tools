@@ -78,6 +78,18 @@ export const TOOLS = {
     color: '#c2410c',
     icon: { bg: '#c2410c', d: "<path d='M4 8h15l-3.5-3.5M20 16H5l3.5 3.5'/>" },
     category: 'DeveloperApplication'
+  },
+  'markdown-editor': {
+    status: 'live',
+    layout: 'surface',
+    slug: { en: 'markdown-editor', pl: 'edytor-markdown' },
+    name: { en: 'Markdown editor', pl: 'Edytor Markdown' },
+    pain: { en: 'Write notes and email drafts in Markdown with a live preview, save to a real file on disk, and copy formatted text into Gmail or Slack.', pl: 'Pisz notatki i szkice maili w Markdown z podglądem na żywo, zapisuj do prawdziwego pliku na dysku i kopiuj sformatowany tekst do Gmaila albo Slacka.' },
+    color: '#1d4ed8',
+    icon: { bg: '#1d4ed8', d: "<rect x='1.5' y='5' width='21' height='14' rx='3'/><path d='M5.5 15.5v-7l3 3.5 3-3.5v7M17 8.5v7m-2.5-2.5 2.5 2.5 2.5-2.5'/>" },
+    category: 'DeveloperApplication',
+    /* Images a document links to (any https site) show in the preview. The editor's worker, fonts and styles are its own files. */
+    csp: { 'img-src': ['https:'] }
   }
 };
 

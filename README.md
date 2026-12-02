@@ -10,6 +10,7 @@ callout. Polish versions live under [/darmowe-narzedzia](https://ciunkos.com/dar
 | Character counter | [/free-tools/character-counter](https://ciunkos.com/free-tools/character-counter) | [/darmowe-narzedzia/licznik-znakow](https://ciunkos.com/darmowe-narzedzia/licznik-znakow) |
 | Base64 | [/free-tools/base64-encode-decode](https://ciunkos.com/free-tools/base64-encode-decode) | [/darmowe-narzedzia/base64-koduj-dekoduj](https://ciunkos.com/darmowe-narzedzia/base64-koduj-dekoduj) |
 | File converter (34 x-to-y pages) | [/free-tools/converter](https://ciunkos.com/free-tools/converter) | [/darmowe-narzedzia/konwerter](https://ciunkos.com/darmowe-narzedzia/konwerter) |
+| Markdown editor | [/free-tools/markdown-editor](https://ciunkos.com/free-tools/markdown-editor) | [/darmowe-narzedzia/edytor-markdown](https://ciunkos.com/darmowe-narzedzia/edytor-markdown) |
 
 ## How it is built
 
@@ -52,3 +53,11 @@ The libraries are vendored in `tools/converter/vendor/` by `node scripts/vendor.
 alongside). Converter pages get a wider CSP (wasm, workers, blob media) from the registry; other pages keep the strict one.
 Test fixtures: `bash tests/fixtures/make.sh`. Real conversions run in installed Google Chrome (`--project=chrome`),
 because Playwright's own Chromium has no H.264 or AAC.
+
+### Markdown editor
+
+A full-screen app (`layout: 'surface'`) with the SEO copy below it. Monaco (built without its language servers) replaces a
+plain textarea when it loads; phones keep the textarea. The preview is markdown-it with footnotes plus our own task lists,
+math and Mermaid placeholders and `data-line` for scroll sync (`render.mjs`), sanitised with DOMPurify. KaTeX and Mermaid
+load only when a document uses them. Open and save follow Excalidraw (`fs.mjs`: File System Access API handles, download
+fallback). The draft lives in IndexedDB, settings in localStorage. Libraries: `node scripts/vendor.mjs markdown-editor`.
