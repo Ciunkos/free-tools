@@ -471,7 +471,13 @@ function incoming(p, man) {
   if (p.coming?.id === man.id) p.coming = null;
 }
 
-const zipName = (man) => (man.name || 'files').replace(/\.[a-z0-9]{1,6}$/i, '') + '.zip';
+/** A folder's zip is named after it; loose files ("6 photos") after the day: "photos-2026-12-03.zip". */
+const zipName = (man) => {
+  const n = man.entries.length;
+  const kind = [[U.photos, U.zipPhotos], [U.videos, U.zipVideos], [U.files, U.zipFiles]].find(([forms]) => count(forms, n) === man.name);
+  if (kind) { const d = new Date(), pad = (x) => String(x).padStart(2, '0'); return `${kind[1]}-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}.zip`; }
+  return (man.name || U.zipFiles).replace(/\.[a-z0-9]{1,6}$/i, '') + '.zip';
+};
 
 async function accept(p, inc) {
   if (p.active?.state === 'receiving') { toast(U.waitCurrent); return; }
