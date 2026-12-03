@@ -186,6 +186,8 @@ const ranges = z.array(z.tuple([z.int().check(z.gte(0)), z.int().check(z.gte(0))
 export const Control = z.discriminatedUnion('t', [
   z.object({ t: z.literal('hello'), v: z.int(), device: z.string().check(z.maxLength(60)), kind: z.oneOf(['phone', 'tablet', 'computer']), mode: z.optional(z.oneOf(['send', 'receive'])) }),
   z.object({ t: z.literal('manifest'), id: offerId, part: z.int().check(z.gte(0), z.lte(MAX_PARTS)), parts: z.int().check(z.gte(1), z.lte(MAX_PARTS)), z: z.optional(z.literal(1)), text: z.string().check(z.maxLength(PART)) }),
+  // Ahead of the list (which a big folder takes a moment to send): what is coming, for the card meanwhile.
+  z.object({ t: z.literal('summary'), id: offerId, name: z.string().check(z.maxLength(200)), files: z.int().check(z.gte(1), z.lte(MAX_ENTRIES)), total: z.int().check(z.gte(0)) }),
   z.object({ t: z.literal('thumb'), id: offerId, entry: z.int().check(z.gte(0), z.lte(MAX_ENTRIES)), data: z.string().check(z.maxLength(THUMB_MAX), z.regex(/^data:image\/(jpeg|webp|png);base64,[A-Za-z0-9+/]+=*$/)) }),
   z.object({ t: z.literal('accept'), id: offerId, skip: ranges, from: z.tuple([z.int().check(z.gte(0)), z.int().check(z.gte(0))]), done: z.optional(z.int().check(z.gte(0))) }),
   z.object({ t: z.literal('ack'), id: offerId, bytes: z.int().check(z.gte(0)) }),

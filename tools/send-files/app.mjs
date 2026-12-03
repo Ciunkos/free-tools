@@ -1,12 +1,12 @@
 /* Send files: the page. Pick files (or choose to receive), get a link and QR code, connect browser to browser, preview,
    accept, watch it move, save. Every name, path and thumbnail from the other side is shown as text or a checked data:
    image, never as HTML. Analytics get buckets only (protocol.countBucket/sizeBucket), never names or sizes. */
-import { $, track, strings, toast, copy } from '../kit.mjs';
+import { $, track, reportError, strings, toast, copy } from '../kit.mjs';
 import { derive, randomId, counter, seal, open, KEY_RE } from './crypto.mjs';
 import { roomLine } from './signal.mjs';
 import { PeerLink, STUN, manualOffer, manualAnswer, applyAnswer, pathOf } from './peer.mjs';
 import { pauseBefore, throughRelayOnly, shouldStartOver, MAX_TRIES } from './retry.mjs';
-import { wire, Outbox, Inbox } from './transfer.mjs';
+import { wire, Outbox, Inbox, whyOf } from './transfer.mjs';
 import { readControl, decodeFrame, RelayServers, buildManifest, manifestCollector, manifestParts, packManifest, toRanges, fileKind, extOf, formatBytes, describeDevice, countBucket, sizeBucket, VERSION } from './protocol.mjs';
 import { fromInput, fromDrop, fromPaste, withoutClutter, titleOf, thumbnails } from './pick.mjs';
 import { can, pickFolder, folderSink, pickZipFile, zipSink, memorySink, downloadAll } from './save.mjs';
@@ -344,6 +344,7 @@ function onMessage(p, data) {
   const inc = 'id' in m ? p.ins.get(m.id) : null;
   switch (m.t) {
     case 'hello': p.device = m.device || p.device; p.kind = m.kind; p.mode = m.mode; break;
+    case 'summary': if (!inc) p.coming = m; break;
     case 'manifest': {
       const whole = p.collector.add(m);
       if (whole) whole.then((man) => { if (man) incoming(p, man); else p.badList = true; render(); });
@@ -365,7 +366,7 @@ function onMessage(p, data) {
       if (out && !['saved', 'canceled'].includes(out.box.state)) { out.byOther = true; out.why = m.why; out.box.cancel(); }
       if (inc) { inc.byOther = true; inc.why = m.why; if (inc.inbox) inc.inbox.cancel(); else inc.withdrawn = true; }
       break;
-    case 'withdraw': if (inc && !inc.inbox) inc.withdrawn = true; break;
+    case 'withdraw': if (inc && !inc.inbox) inc.withdrawn = true; if (p.coming?.id === m.id) p.coming = null; break;
   }
   render();
 }
@@ -405,7 +406,10 @@ function setOffer(picked) {
 
 function offerTo(p) {
   if (!S.offer?.parts || !p.open || p.outs.has(S.offer.manifest.id)) return;
-  const box = new Outbox(S.offer, { onProgress: schedule, onState: (state) => { if (state === 'failed') track('xfer_failed', { side: 'sender', why: 'read' }); render(); } });
+  const box = new Outbox(S.offer, { onProgress: schedule, onState: (state, o) => {
+    if (state === 'failed') { track('xfer_failed', { side: 'sender', why: 'read', error: o.error?.cause?.name || 'Error' }); reportError(o.error?.cause || o.error, { tool: 'send-files', where: 'read', ext: o.error?.path ? extOf(o.error.path) : '' }); }
+    render();
+  } });
   box.thumbs = S.offer.thumbs;
   p.outs.set(S.offer.manifest.id, { box, peer: p, samples: [] });
   box.announce(p.w);
@@ -442,6 +446,7 @@ function incoming(p, man) {
   p.ins.set(man.id, { manifest: man, thumbs: p.early?.get(man.id) || new Map(), inbox: null, skip: new Set(), mode, samples: [] });
   p.early?.delete(man.id);
   p.badList = false;
+  if (p.coming?.id === man.id) p.coming = null;
 }
 
 const zipName = (man) => (man.name || 'files').replace(/\.[a-z0-9]{1,6}$/i, '') + '.zip';
@@ -455,15 +460,25 @@ async function accept(p, inc) {
     else if (inc.mode === 'zip') sink = await zipSink(zipName(man), can.pickFile() ? await pickZipFile(zipName(man)) : null);
     else sink = memorySink();
   } catch (e) {
-    if (e?.name !== 'AbortError') toast(String(e?.message || e));
+    if (e?.name !== 'AbortError') { toast(String(e?.message || e)); reportError(e, { tool: 'send-files', where: 'pick_target', mode: inc.mode }); }
     return;
   }
   inc.samples = [];
   inc.inbox = new Inbox(man, sink, {
     onProgress: schedule,
     onState: (state) => {
-      if (state === 'saved') { track('xfer_done', { side: 'receiver', kind: p.path, mode: inc.mode }); saved(inc); }
-      if (state === 'failed') track('xfer_failed', { side: 'receiver', why: inc.inbox.error?.name || 'write' });
+      if (state === 'saved') {
+        track('xfer_done', { side: 'receiver', kind: p.path, mode: inc.mode });
+        const problems = inc.inbox.result?.problems || [];
+        if (problems.length) track('xfer_problems', { mode: inc.mode, renamed: problems.filter((x) => x.as).length, skipped: problems.filter((x) => !x.as).length, errors: [...new Set(problems.map((x) => x.error))].join(','), exts: [...new Set(problems.map((x) => extOf(x.path)))].slice(0, 10).join(',') });
+        saved(inc);
+      }
+      if (state === 'failed') {
+        const e = inc.inbox.error;
+        track('xfer_failed', { side: 'receiver', why: whyOf(e), error: e?.name || 'Error', mode: inc.mode });
+        // The file's kind, never its name: names are the person's.
+        reportError(e, { tool: 'send-files', where: 'write', mode: inc.mode, why: whyOf(e), ext: e?.path ? extOf(e.path) : '', files: countBucket(man.entries.length) });
+      }
       render();
     }
   });
@@ -672,6 +687,7 @@ function renderOut() {
       if (['sending', 'paused'].includes(o.box.state)) {
         o.view = progressBlock({ paused: o.box.paused }, { pause: () => { o.box.paused ? o.box.resume() : o.box.pause(); p.w?.json({ t: o.box.paused ? 'pause' : 'resume', id: man.id }); render(); }, cancel: () => { o.box.cancel(); p.w?.json({ t: 'cancel', id: man.id }); render(); } });
         row.append(o.view.wrap);
+        if (p.path === 'relay') row.append(h('p', { class: 'sf-note', text: U.relaySlow }));
       }
       card.append(row);
     }
@@ -722,12 +738,15 @@ function listComing(p) {
   if (p.badList) return h('div', { class: 'sf-card sf-incoming-wait' }, h('p', { class: 'sf-note sf-note-error', text: say(U.listBad, { device }) }));
   const progress = p.collector.progress();
   const expected = p.mode === 'send' && S.role === 'guest' && !p.ins.size;
-  if (!progress && !expected) return null;
+  if (!progress && !expected && !p.coming) return null;
   const pct = progress ? Math.floor((progress.got / progress.parts) * 100) : 0;
   const fill = h('span');
   fill.style.width = pct + '%';
+  const c = p.coming;
   return h('div', { class: 'sf-card sf-incoming-wait', 'aria-busy': 'true' },
     h('p', { class: 'sf-kicker', text: U.offerFrom.replace('{device}', device) }),
+    c ? h('h2', { class: 'sf-title', text: c.name }) : null,
+    c ? h('p', { class: 'sf-meta', text: [count(U.files, c.files), size(c.total)].join(' · ') }) : null,
     h('p', { class: 'sf-wait-h', text: U.listComing + (progress ? ' ' + pct + '%' : '') }),
     h('div', { class: 'sf-bar', role: 'progressbar', 'aria-label': U.listComing, 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(pct) }, fill));
 }
@@ -759,10 +778,15 @@ function incomingCard(p, inc) {
       cancel: () => { p.w.json({ t: 'cancel', id: man.id }); inc.inbox.cancel(); render(); }
     });
     card.append(inc.view.wrap);
+    if (p.path === 'relay') card.append(h('p', { class: 'sf-note', text: U.relaySlow }));
     if (inc.pausedByOther) card.append(h('p', { class: 'sf-note', text: U.pausedOther }));
     if (!p.open) card.append(h('p', { class: 'sf-note', text: U.reconnecting }));
   } else if (state === 'saved') card.append(savedBlock(inc));
-  else if (state === 'failed') card.append(h('p', { class: 'sf-note sf-error', text: say(U.failed, { why: U.why[inc.why] || U.why.write_error }) }));
+  else if (state === 'failed') {
+    const e = inc.inbox?.error;
+    card.append(h('p', { class: 'sf-note sf-error', text: say(U.failed, { why: U.why[e ? whyOf(e) : inc.why] || U.why.write_error }) }));
+    if (e?.path) card.append(h('p', { class: 'sf-note', text: say(U.failedFile, { path: e.path, error: e.name || String(e.message || e) }) }));
+  }
   else if (state === 'canceled') card.append(h('p', { class: 'sf-note', text: inc.byOther ? relayText(inc.why) || U.canceledByOther : U.canceled }));
   return card;
 }
@@ -810,6 +834,15 @@ function savedBlock(inc) {
   head.append(h('span', { text: r.kind === 'folder' ? say(U.savedFolder, { name: r.name }) : r.kind === 'zip' ? say(U.savedZip, { name: r.name }) : U.savedAll }));
   wrap.append(head);
   if (r.kind === 'folder') wrap.append(h('p', { class: 'sf-note', text: U.openFolder }));
+  if (r.problems?.length) {
+    const box = h('details', { class: 'sf-problems', open: r.problems.length <= 5 });
+    box.append(h('summary', { text: say(U.problemsH, { n: num.format(r.problems.length) }) }));
+    const ul = h('ul');
+    for (const x of r.problems.slice(0, 200)) ul.append(h('li', {}, h('span', { class: 'sf-problem-path', text: x.path }), h('span', { text: ' — ' + (x.as ? say(U.problemRenamed, { as: x.as }) : say(U.problemSkipped, { error: x.error })) })));
+    if (r.problems.length > 200) ul.append(h('li', { text: say(U.andMore, { n: num.format(r.problems.length - 200) }) }));
+    box.append(ul);
+    wrap.append(box);
+  }
   if (r.kind === 'files') {
     const row = h('div', { class: 'sf-row' });
     if (can.shareFiles(r.files)) row.append(btn(U.shareFiles, GLYPH.share, () => navigator.share({ files: r.files }).catch(() => {}), 'drop-btn drop-btn-sm'));
@@ -826,7 +859,7 @@ function renderPickbar() {
   const receivingHost = S.role === 'host' && S.hostMode === 'receive' && ![...S.peers.values()].some((p) => [...p.ins.values()].some((i) => i.inbox?.state === 'saved'));
   // Something on its way here (a list, a preview, a transfer): the choice to send waits until it is done.
   const pending = (i) => !i.declined && !i.withdrawn && !(i.inbox && ['saved', 'failed', 'canceled'].includes(i.inbox.state));
-  const incomingBusy = live.some((p) => [...p.ins.values()].some(pending) || (p.collector.progress() && !p.badList) || (S.role === 'guest' && p.mode === 'send' && !p.ins.size && !p.badList));
+  const incomingBusy = live.some((p) => [...p.ins.values()].some(pending) || ((p.collector.progress() || p.coming) && !p.badList) || (S.role === 'guest' && p.mode === 'send' && !p.ins.size && !p.badList));
   const show = live.length > 0 && !offerBusy && !receivingHost && !incomingBusy;
   els.pickbar.hidden = !show;
   if (show) {

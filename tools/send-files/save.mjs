@@ -6,7 +6,8 @@
    - zip:    one .zip streamed as files arrive (client-zip: STORE, ZIP64, UTF-8 names, dates kept), into a file the person
      picks (Chromium) or into a download at the end.
    - files:  each file in memory, then downloaded or shared (phones: Save to Photos via the share sheet). */
-import { download } from '../kit.mjs';
+/** kit.mjs is the site's (served next to this folder); loaded when something is saved, so Node can test the rest. */
+const download = async (...a) => (await import('../kit.mjs')).download(...a);
 
 /** Writes are batched: many small writes to a file are slow in every browser. */
 const BATCH = 4 * 1024 * 1024;
@@ -37,47 +38,161 @@ async function exists(dir, name) {
   try { await dir.getDirectoryHandle(name); return true; } catch { return false; }
 }
 
-async function freeName(dir, name) {
-  if (!(await exists(dir, name))) return name;
+const numbered = (name, n) => {
   const dot = name.lastIndexOf('.');
   const [base, ext] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ''];
-  for (let n = 2; n < 10_000; n++) if (!(await exists(dir, `${base} (${n})${ext}`))) return `${base} (${n})${ext}`;
+  return `${base} (${n})${ext}`;
+};
+
+async function freeName(dir, name) {
+  if (!(await exists(dir, name))) return name;
+  for (let n = 2; n < 10_000; n++) if (!(await exists(dir, numbered(name, n)))) return numbered(name, n);
   throw new Error('no_free_name');
 }
 
+/** Shell links and class ids: Chrome will not write them to a disk (a click on one runs something). */
+const SHELL = /\.(lnk|scf|url|\{[0-9a-f-]{36}\})$/i;
+
+/**
+ * A name to try when the disk (Chrome, on its behalf) refused one that is legal where it came from: invisible format
+ * characters (some emoji have one), shell links, odd whitespace. Never the same name back.
+ */
+export function fallbackName(name) {
+  let out = String(name).normalize('NFC').replace(/[\p{Cc}\p{Cf}\p{Co}\p{Cs}\p{Zl}\p{Zp}<>:"/\\|?*~]/gu, '_').replace(/\s+/g, ' ').replace(/^ +(?=.)|[. ]+$/g, '');
+  if (SHELL.test(out)) out += '_';
+  if (!out || out === '.' || out === '..') out = 'file';
+  return out === name ? '_' + out : out;
+}
+
+/** Errors after which nothing more can be written there: the transfer stops. Any other stops only that one file. */
+const FATAL = new Set(['QuotaExceededError', 'NotAllowedError', 'NotFoundError']);
+/** Files closed in the background at once: small files do not wait on the disk one by one. */
+const CLOSING = 8;
+/** Failures in a row that mean the folder, not the files, is the trouble. */
+const IN_A_ROW = 20;
+
+/**
+ * Writes into a folder the person picked. One file that cannot be written (a name the disk refuses, a file the browser
+ * blocks) is written under another name or left out, and listed in `problems`; the transfer goes on. A full disk, a
+ * permission taken back or a folder gone stops it.
+ */
 export function folderSink(root) {
-  const dirs = new Map([['', root]]);
-  /* A top folder that already exists (the same folder sent twice) gets its own " (2)" name once, for the whole transfer. */
+  /** Folders by path: their handle, and whether this transfer made them (then only its own names are in them). */
+  const dirs = new Map([['', { handle: root, ours: false, names: new Set() }]]);
   const renamed = new Map();
+  const problems = [];
+  const writing = new Set();
+  const closing = new Set();
+  let fatal = null, inARow = 0;
+
+  const isFatal = (e) => FATAL.has(e?.name) || inARow >= IN_A_ROW;
+  const check = () => { if (fatal) throw fatal; };
+  const failed = (entry, e, as = null) => {
+    inARow += 1;
+    problems.push({ path: entry.path, error: e?.name || 'Error', message: String(e?.message || e).slice(0, 200), as });
+    if (isFatal(e)) fatal ??= Object.assign(e instanceof Error ? e : new Error(String(e)), { path: entry.path });
+  };
+
+  /** A free name in a folder; in one this transfer made, without asking the disk. */
+  const free = async (dir, name) => {
+    if (!dir.ours) return freeName(dir.handle, name);
+    let out = name, n = 2;
+    while (dir.names.has(out.toLowerCase())) out = numbered(name, n++);
+    return out;
+  };
+  /** Makes or opens `name` in `dir` (a folder or a file), under a fallback name when the disk refuses it. */
+  const make = async (dir, name, kind, isFree = false) => {
+    const get = (x) => (kind === 'dir' ? dir.handle.getDirectoryHandle(x, { create: true }) : dir.handle.getFileHandle(x, { create: true }));
+    let as = isFree ? name : await free(dir, name);
+    let handle;
+    try { handle = await get(as); } catch (e) {
+      if (e?.name !== 'TypeError' && !(e instanceof TypeError)) throw e;
+      as = await free(dir, fallbackName(name));
+      handle = await get(as);
+    }
+    dir.names.add(as.toLowerCase());
+    return { handle, as };
+  };
   const dirOf = async (path) => {
     const parts = path.split('/').slice(0, -1);
-    let at = '', dir = root;
+    let at = '', dir = dirs.get('');
     for (let i = 0; i < parts.length; i++) {
       let name = parts[i];
-      if (i === 0) {
-        if (!renamed.has(name)) renamed.set(name, await freeName(root, name));
-        name = renamed.get(name);
-      }
       at += '/' + name;
-      if (!dirs.has(at)) dirs.set(at, await dir.getDirectoryHandle(name, { create: true }));
+      if (!dirs.has(at)) {
+        // The top folder gets a free name once (the same folder sent twice: " (2)"), so it is always new, as is all in it.
+        if (i === 0 && !renamed.has(name)) renamed.set(name, await freeName(dir.handle, name));
+        if (i === 0) name = renamed.get(name);
+        const made = await make(dir, name, 'dir', i === 0);
+        if (i === 0) renamed.set(parts[0], made.as);
+        dirs.set(at, { handle: made.handle, ours: true, names: new Set() });
+      }
       dir = dirs.get(at);
     }
     return dir;
   };
-  const open = [];
+  /** A writer that takes the bytes of a file that could not be written, so the rest of the transfer goes on. */
+  const nothing = { write() { check(); }, close() { check(); } };
+
   return {
     kind: 'folder',
+    problems,
     async open(entry) {
-      const dir = await dirOf(entry.path);
-      const name = await freeName(dir, entry.path.split('/').pop());
-      const handle = await dir.getFileHandle(name, { create: true });
-      const stream = await handle.createWritable();
-      open.push(stream);
+      check();
+      const want = entry.path.split('/').pop();
+      let made, stream, dir;
+      /** A file left out is not left behind empty (making its handle made the file). */
+      const remove = () => { if (made) dir.handle.removeEntry(made.as).catch(() => {}); };
+      try {
+        dir = await dirOf(entry.path);
+        made = await make(dir, want, 'file');
+        stream = await made.handle.createWritable();
+      } catch (e) {
+        remove();
+        failed(entry, e);
+        check();
+        return nothing;
+      }
+      writing.add(stream);
       const b = batcher(stream);
-      return { write: (bytes) => b.write(bytes), close: async () => { await b.flush(); await stream.close(); open.splice(open.indexOf(stream), 1); } };
+      let broken = false;
+      const fail = (e) => { broken = true; writing.delete(stream); Promise.resolve(stream.abort?.()).catch(() => {}).finally(remove); failed(entry, e); check(); };
+      return {
+        async write(bytes) {
+          check();
+          if (broken) return;
+          try { await b.write(bytes); } catch (e) { fail(e); }
+        },
+        async close() {
+          check();
+          if (broken) return;
+          writing.delete(stream);
+          const done = (async () => {
+            try {
+              await b.flush();
+              await stream.close();
+              inARow = 0;
+              if (made.as !== want) problems.push({ path: entry.path, error: 'renamed', message: '', as: made.as });
+            } catch (e) { failed(entry, e); await Promise.resolve(stream.abort?.()).catch(() => {}); remove(); }
+          })();
+          closing.add(done);
+          done.finally(() => closing.delete(done));
+          while (closing.size >= CLOSING) await Promise.race(closing);
+          check();
+        }
+      };
     },
-    async finish() { return { kind: 'folder', name: root.name }; },
-    async abort() { for (const s of open.splice(0)) await s.abort?.().catch(() => {}); }
+    async finish() {
+      await Promise.all(closing);
+      check();
+      problems.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+      return { kind: 'folder', name: renamed.size === 1 ? [...renamed.values()][0] : root.name, problems };
+    },
+    async abort() {
+      for (const s of [...writing]) await s.abort?.().catch(() => {});
+      writing.clear();
+      await Promise.allSettled(closing);
+    }
   };
 }
 
@@ -122,7 +237,7 @@ export async function zipSink(name, handle = null) {
     async finish() {
       ended = true; wake?.();
       const blob = await done;
-      if (blob) download(name, blob, 'application/zip');
+      if (blob) await download(name, blob, 'application/zip');
       return { kind: 'zip', name, blob };
     },
     async abort() { ended = true; wake?.(); try { await writable?.abort(); } catch { /* gone */ } }
@@ -149,5 +264,5 @@ export function memorySink() {
 
 /** Downloads files one by one (browsers may ask once whether this site can download several). */
 export async function downloadAll(files) {
-  for (const f of files) { download(f.name, f, f.type); await new Promise((ok) => setTimeout(ok, 350)); }
+  for (const f of files) { await download(f.name, f, f.type); await new Promise((ok) => setTimeout(ok, 350)); }
 }

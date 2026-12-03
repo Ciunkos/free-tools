@@ -111,6 +111,49 @@ test('a folder of thousands of files (its list packed, in parts, no thumbnails) 
   await close();
 });
 
+test('into a folder: a name the disk refuses is saved under another, a blocked file is left out and listed, the rest arrives', async ({ browser }) => {
+  const root = mkdtempSync(join(tmpdir(), 'send-files-odd-'));
+  const dir = join(root, 'docs');
+  mkdirSync(join(dir, 'links'), { recursive: true });
+  writeFileSync(join(dir, 'a.txt'), 'A');
+  writeFileSync(join(dir, 'links', 'site.lnk'), 'L');
+  writeFileSync(join(dir, 'tool.exe'), 'X');
+  writeFileSync(join(dir, 'z.txt'), 'Z');
+  const { pa, pb, b, errors, close } = await pair(browser);
+  // The receiving page writes into its private file system, which refuses names and blocks files as Chrome does on a disk.
+  await b.addInitScript(() => {
+    window.showDirectoryPicker = async () => navigator.storage.getDirectory();
+    const get = FileSystemDirectoryHandle.prototype.getFileHandle;
+    FileSystemDirectoryHandle.prototype.getFileHandle = function (name, o) { if (/\.lnk$/.test(name)) return Promise.reject(new TypeError('Name is not allowed.')); return get.call(this, name, o); };
+    const make = FileSystemFileHandle.prototype.createWritable;
+    FileSystemFileHandle.prototype.createWritable = async function (o) {
+      const w = await make.call(this, o);
+      if (this.name === 'tool.exe') w.close = () => Promise.reject(new DOMException('Blocked.', 'AbortError'));
+      return w;
+    };
+  });
+  await pa.goto(URL);
+  await pa.locator('#sf-folder').setInputFiles(dir);
+  await pb.goto(await linkOf(pa));
+  const card = pb.locator('.sf-incoming');
+  await expect(card).toBeVisible({ timeout: 20000 });
+  await card.locator('.sf-modes button', { hasText: 'Into a folder' }).click();
+  await card.locator('.sf-accept').click();
+  await expect(card.locator('.sf-done-h')).toContainText('Saved into docs', { timeout: 20000 });
+  await expect(card.locator('.sf-problems summary')).toHaveText('2 files are not as sent');
+  await expect(card.locator('.sf-problems li')).toHaveText(['docs/links/site.lnk — saved as site.lnk_ (this browser does not write that name)', 'docs/tool.exe — not saved: the browser blocked it (AbortError)']);
+  const tree = await pb.evaluate(async () => {
+    const out = [];
+    const walk = async (d, at) => { for await (const [n, h] of d.entries()) { if (n.endsWith('.crswap')) continue; if (h.kind === 'directory') await walk(h, at + n + '/'); else out.push(at + n + '=' + (await (await h.getFile()).text())); } };
+    await walk(await navigator.storage.getDirectory(), '');
+    return out.sort();
+  });
+  expect(tree).toEqual(['docs/a.txt=A', 'docs/links/site.lnk_=L', 'docs/z.txt=Z']);
+  await expect(pa.locator('.sf-to-state')).toContainText('Sent to');
+  expect(errors).toEqual([]);
+  await close();
+});
+
 test('the receiver can leave files out', async ({ browser }) => {
   const f = fixture();
   const { pa, pb, close } = await pair(browser);

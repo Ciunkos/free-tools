@@ -57,6 +57,7 @@ export class Outbox {
 
   /** Tells the other side about the files. Again after a reconnection, so it can resume. */
   announce(w) {
+    w.json({ t: 'summary', id: this.manifest.id, name: String(this.manifest.name || '').slice(0, 200), files: this.manifest.entries.length, total: this.manifest.total });
     for (const m of this.parts || manifestParts(this.manifest)) w.json(m);
     for (const t of this.thumbs) w.json({ t: 'thumb', id: this.manifest.id, entry: t.entry, data: t.data });
   }
@@ -83,7 +84,7 @@ export class Outbox {
           await this.gate(w, run);
           const end = Math.min(entry.size, at + READ);
           let buf;
-          try { buf = new Uint8Array(await file.slice(at, end).arrayBuffer()); } catch { throw Object.assign(new Error('read_error'), { path: entry.path }); }
+          try { buf = new Uint8Array(await file.slice(at, end).arrayBuffer()); } catch (cause) { throw Object.assign(new Error('read_error', { cause }), { path: entry.path }); }
           if (buf.byteLength !== end - at) throw Object.assign(new Error('read_error'), { path: entry.path });
           for (let p = 0; p < buf.byteLength; p += CHUNK) {
             await this.gate(w, run);
@@ -124,6 +125,9 @@ export class Outbox {
   cancel() { this.run++; this.set('canceled'); this.wake(); }
   saved() { this.acked = this.planned; this.set('saved'); }
 }
+
+/** Why writing stopped, as the other side and the page say it. */
+export const whyOf = (e) => ({ NotAllowedError: 'no_permission', QuotaExceededError: 'disk_full', NotFoundError: 'folder_gone' })[e?.name] || 'write_error';
 
 export class Inbox {
   /**
@@ -210,9 +214,11 @@ export class Inbox {
 
   async fail(e, w) {
     if (this.state === 'failed' || this.state === 'canceled') return;
+    // Which file it was, for the person and for the report.
+    if (e && typeof e === 'object' && !e.path) try { e.path = this.steps[this.index]?.entry.path; } catch { /* frozen */ }
     this.error = e;
     this.set('failed');
-    w?.json({ t: 'cancel', id: this.manifest.id, why: String(e?.name === 'NotAllowedError' ? 'no_permission' : e?.name === 'QuotaExceededError' ? 'disk_full' : 'write_error') });
+    w?.json({ t: 'cancel', id: this.manifest.id, why: whyOf(e) });
     try { await this.sink.abort?.(); } catch { /* nothing more to do */ }
   }
 

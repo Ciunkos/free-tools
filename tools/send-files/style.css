@@ -185,3 +185,9 @@ body.dragging .drop::after { opacity: 1; transform: translate(-50%, -50%) scale(
 .sf-wait-h { margin: 0; font-weight: 650; color: var(--ink) }
 .sf-note-error { margin: 0; color: #dc2626; font-weight: 600 }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .sf-note-error { color: #f87171 } }
+
+/* Files saved under another name, or left out */
+.sf-problems { margin-top: 10px; font-size: .9rem; color: var(--ink2) }
+.sf-problems summary { cursor: pointer; font-weight: 600; color: var(--ink) }
+.sf-problems ul { margin: 6px 0 0; padding-left: 18px; max-height: 240px; overflow: auto }
+.sf-problem-path { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .85em; overflow-wrap: anywhere }
