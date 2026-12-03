@@ -8,6 +8,7 @@
    SEND_FILES_RELAY=1 also runs the transfer through the TURN relay only (?relay=1): it needs a TURN key (.dev.vars, from
    scripts/turn-secrets-from-negotium.sh --dev) and a budget service, so it is off by default. */
 import { test, expect } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -198,6 +199,38 @@ test('when the sending page is closed, the receiving page says so within seconds
   await expect(pb.locator('.sf-accept')).toHaveCount(0);
   await a.close();
   await close().catch(() => {});
+});
+
+for (const scheme of ['light', 'dark']) test(`the session screens pass axe (${scheme}): link, preview, keyboard choice, done`, async ({ browser, browserName }) => {
+  // axe runs in Chromium, as for every page (pages.spec.js): Playwright's Firefox crashes while injecting it.
+  test.skip(browserName !== 'chromium', 'axe in Chromium only');
+  const f = fixture();
+  const a = await browser.newContext({ colorScheme: scheme }), b = await browser.newContext({ colorScheme: scheme, acceptDownloads: true });
+  for (const c of [a, b]) await c.addInitScript(noPickers);
+  const pa = await a.newPage(), pb = await b.newPage();
+  const axe = async (page) => (await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations.map((v) => v.id + ': ' + v.nodes.map((n) => n.target.join(' ')).join(', '));
+  await pa.goto(URL);
+  await pa.locator('#sf-folder').setInputFiles(f.dir);
+  await pb.goto(await linkOf(pa));
+  const card = pb.locator('.sf-incoming');
+  await expect(card).toBeVisible({ timeout: 20000 });
+  expect(await axe(pa)).toEqual([]);
+  expect(await axe(pb)).toEqual([]);
+  // "Save as" is a radio group: one tab stop, arrows move the choice.
+  const checked = card.locator('[role="radio"][aria-checked="true"]');
+  const first = await checked.getAttribute('data-mode');
+  await checked.focus();
+  await pb.keyboard.press('ArrowRight');
+  await expect(checked).not.toHaveAttribute('data-mode', first);
+  await expect(checked).toBeFocused();
+  await card.locator('[role="radio"][data-mode="zip"]').click();
+  const download = pb.waitForEvent('download', { timeout: 30000 });
+  await card.locator('.sf-accept').click();
+  await download;
+  await expect(card.locator('.sf-done-h')).toBeVisible();
+  expect(await axe(pb)).toEqual([]);
+  expect(await axe(pa)).toEqual([]);
+  await a.close(); await b.close();
 });
 
 test('the receiver can leave files out', async ({ browser }) => {

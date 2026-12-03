@@ -114,7 +114,7 @@ async function startHost(mode) {
   els.url.value = url;
   els.connect.hidden = false;
   $('#sf-connect-h').textContent = mode === 'receive' ? U.openOtherReceive : U.openOther;
-  $('#sf-connect-sub').textContent = mode === 'receive' ? U.openSubReceive : U.openSub;
+  $('#sf-connect-sub').textContent = mode === 'receive' ? (touch ? U.openSubReceiveTouch : U.openSubReceive) : U.openSub;
   $('#sf-share').hidden = !(navigator.share && touch);
   await qrInto(els.qr, url);
   show('session');
@@ -393,7 +393,10 @@ function onMessage(p, data) {
 function setOffer(picked) {
   const list = $('#sf-clutter').checked ? withoutClutter(picked) : picked;
   if (!list.length) { toast(U.nothing); return; }
-  const manifest = buildManifest(list, randomId(16), titleOf(list) || count(U.files, list.length));
+  // Loose files are named by what they are: "6 photos", "2 videos", "3 files".
+  const kinds = new Set(list.map((x) => fileKind(x.path, x.file.type)));
+  const loose = kinds.size === 1 && kinds.has('image') ? U.photos : kinds.size === 1 && kinds.has('video') ? U.videos : U.files;
+  const manifest = buildManifest(list, randomId(16), titleOf(list) || count(loose, list.length));
   const old = S.offer;
   S.offer = { manifest, files: list.map((x) => x.file), thumbs: [], picked: list, parts: null };
   for (const p of S.peers.values()) {
@@ -622,7 +625,12 @@ function render() {
   const someone = live.some((p) => p.open);
   if (S.role === 'host') {
     // Someone nearby has been asked: the link is the fallback, smaller.
-    els.connect.classList.toggle('is-small', [...NEAR.asked.values()].includes('waiting'));
+    const asking = [...NEAR.asked.values()].includes('waiting');
+    els.connect.classList.toggle('is-small', asking);
+    // On a phone, while someone nearby is asked, they lead; the link is a fallback below.
+    els.connect.classList.toggle('is-asking', asking);
+    const narrow = matchMedia('(max-width: 640px)').matches;
+    $('#sf-connect-sub').textContent = asking && narrow ? U.orShareLink : S.hostMode === 'receive' ? (touch ? U.openSubReceiveTouch : U.openSubReceive) : U.openSub;
     els.connect.hidden = someone && !S.moreOpen;
     els.more.hidden = !someone || S.moreOpen;
   }
@@ -682,7 +690,10 @@ function groups(man) {
 
 function summary(man) {
   const folders = new Set(man.entries.filter((e) => e.path.includes('/')).flatMap((e) => { const parts = e.path.split('/').slice(0, -1); return parts.map((_, i) => parts.slice(0, i + 1).join('/')); })).size;
-  return [count(U.files, man.entries.length), folders ? count(U.folders, folders) : null, size(man.total)].filter(Boolean).join(' · ');
+  // A title that is already the count ("6 photos") is not repeated below it.
+  const n = man.entries.length;
+  const counted = [U.files, U.photos, U.videos].some((forms) => count(forms, n) === man.name);
+  return [counted ? null : count(U.files, n), folders ? count(U.folders, folders) : null, size(man.total)].filter(Boolean).join(' · ');
 }
 
 function progressBlock(t, hooks) {
@@ -898,11 +909,21 @@ function modes(man, inc) {
   const wrap = h('div', { class: 'sf-modes' });
   const seg = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': U.saveAs });
   for (const [mode, label, icon] of options) {
-    const b = h('button', { type: 'button', role: 'radio', 'aria-checked': String(inc.mode === mode), 'aria-pressed': String(inc.mode === mode), onclick: () => { inc.mode = mode; render(); } });
+    // A radio group: one tab stop (the chosen one), arrows move the choice.
+    const b = h('button', { type: 'button', role: 'radio', 'aria-checked': String(inc.mode === mode), tabindex: inc.mode === mode ? '0' : '-1', 'data-mode': mode, onclick: () => { inc.mode = mode; render(); } });
     b.insertAdjacentHTML('afterbegin', icon);
     b.append(h('span', { text: label }));
     seg.append(b);
   }
+  seg.addEventListener('keydown', (e) => {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    const list = options.map((o) => o[0]);
+    inc.mode = list[(list.indexOf(inc.mode) + step + list.length) % list.length];
+    render();
+    document.querySelector(`.sf-modes [data-mode="${inc.mode}"]`)?.focus();
+  });
   wrap.append(h('span', { class: 'sf-modes-l', text: U.saveAs }), seg, h('p', { class: 'sf-modes-hint', text: (options.find((o) => o[0] === inc.mode) || options[0])[3] }));
   return wrap;
 }
@@ -1153,7 +1174,7 @@ function madeUpName() {
   return U.nameAdj[a % U.nameAdj.length] + ' ' + U.nameNoun[n % U.nameNoun.length];
 }
 const myName = () => (store.get('sf-name') || '').trim().slice(0, 40) || madeUpName();
-const NEAR = { id: randomId(16), line: null, state: 'idle', peers: [], asked: new Map(), target: null, invite: null, timer: 0 };
+const NEAR = { id: randomId(16), seen: new Set(), line: null, state: 'idle', peers: [], asked: new Map(), target: null, invite: null, timer: 0 };
 
 function startNearby() {
   if (!('WebSocket' in window)) return;
@@ -1187,11 +1208,14 @@ function renderNearby() {
   const where = home ? els.home.querySelector('.sf-alt') : $('.sf-connect-side');
   if (home ? N.box.nextElementSibling !== where : N.box.parentElement !== where) home ? where.before(N.box) : where.append(N.box);
   N.box.classList.toggle('is-inline', !home);
-  N.sub.textContent = NEAR.peers.length ? (home ? U.nearbyTap : U.nearbyTapSession) : '';
+  const asking = [...NEAR.asked.values()].includes('waiting');
+  N.sub.textContent = !NEAR.peers.length ? '' : home ? U.nearbyTap : asking ? U.nearbyAsked : U.nearbyTapSession;
   N.me.hidden = !home;
   N.list.replaceChildren(...NEAR.peers.map((peer) => {
     const asked = NEAR.asked.get(peer.id) || (NEAR.target?.id === peer.id && !S.role ? 'chosen' : undefined);
-    const b = h('button', { type: 'button', class: 'sf-near-dev', 'data-state': asked || null, onclick: () => tapNearby(peer) });
+    const fresh = !NEAR.seen.has(peer.id);
+    NEAR.seen.add(peer.id);
+    const b = h('button', { type: 'button', class: 'sf-near-dev' + (fresh ? ' is-new' : ''), 'data-state': asked || null, onclick: () => tapNearby(peer) });
     b.insertAdjacentHTML('afterbegin', `<span class="sf-near-icon">${GLYPH[peer.kind] || GLYPH.computer}</span>`);
     b.append(h('span', { class: 'sf-near-n', text: peer.name }), h('span', { class: 'sf-near-d', text: asked === 'waiting' ? U.invited + '…' : peer.device }));
     return h('li', {}, b);
@@ -1199,6 +1223,7 @@ function renderNearby() {
   const note = NEAR.state === 'crowded' ? U.nearbyCrowded : NEAR.state === 'off' ? U.nearbyOff : NEAR.peers.length ? '' : U.nearbyEmpty;
   N.empty.textContent = note;
   N.empty.hidden = !note;
+  N.empty.dataset.kind = !NEAR.peers.length && NEAR.state === 'open' ? 'looking' : 'note';
 }
 
 const canPickFolder = () => !$('#sf-folder').previousElementSibling?.hidden;
