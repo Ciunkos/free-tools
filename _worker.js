@@ -1,10 +1,15 @@
 /* Free tools: a Cloudflare Worker on ciunkos.com paths /free-tools* (EN) and /darmowe-narzedzia* (PL).
    Pages from public/<path>.html; every other file sits flat under /free-tools/ (app.css, icons/, img/, video/,
-   <tool>/<file>, sitemap.xml, llms.txt), served from public/free-tools/. No API beyond /free-tools/health: every tool runs in the browser and nothing the user does leaves it
-   (except anonymous analytics without any tool input). Pattern: ~/business-tools/_worker.js. */
+   <tool>/<file>, sitemap.xml, llms.txt), served from public/free-tools/. Every tool runs in the browser and nothing the user does leaves it
+   (except anonymous analytics without any tool input). The one API beyond /free-tools/health is send-files' room
+   (edge/transfer-*.mjs): a WebSocket that passes a few kilobytes of connection details between two browsers, and
+   relay credentials behind the hamulec budget gate. Files never pass through it. Pattern: ~/business-tools/_worker.js. */
 import { STRONY, APEX, ASSETY, HEALTH, HUB, LANGS, innyLang } from './src/meta.mjs';
 import { WERSJA, ROZMIARY } from './src/wersja.mjs';
 import { POSTHOG_SDK } from './src/shared/posthog-sdk.mjs'; // copy from ciunkos.com/src/utils (check-posthog-copies.mjs)
+import { TRANSFER_PATH, transferRequest } from './edge/transfer-door.mjs';
+import { cloudBudget } from './cloud-budget.mjs'; // copy of hamulec/client.mjs (hamulec's check-deploy.mjs compares them)
+export { TransferRoom } from './edge/transfer-room.mjs';
 
 const OGONKI = /(?:[)\]}>.,;:!?'"„”»…]|%29|%5D|%7D|%3E|%2E|%2C|%3B|%3A|%21|%3F|%27|%22)+\/?$/i;
 
@@ -27,12 +32,16 @@ const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, 
 
 const TYPY = { webmanifest: 'application/manifest+json', xml: 'application/xml; charset=utf-8', txt: 'text/plain; charset=utf-8' };
 
-function naglowki(res, sciezka, { wersjonowany = false, html = false, testHost = false, twin = null, lang = null, cache = null, csp = CSP } = {}) {
+/* Fullscreen and wake lock are used by the tools themselves; nothing else. A tool may allow more on its own pages
+   (registry `permissions`, e.g. send-files' camera for reading a code). */
+const POLICY = { microphone: '()', camera: '()', geolocation: '()', payment: '()', fullscreen: '(self)', 'screen-wake-lock': '(self)' };
+const permissionsFor = (extra) => Object.entries({ ...POLICY, ...(extra || {}) }).map(([k, v]) => k + '=' + v).join(', ');
+
+function naglowki(res, sciezka, { wersjonowany = false, html = false, testHost = false, twin = null, lang = null, cache = null, csp = CSP, permissions = null } = {}) {
   const h = new Headers(res.headers);
   h.set('X-Content-Type-Options', 'nosniff');
   h.set('Referrer-Policy', 'strict-origin-when-cross-origin');
-  /* Fullscreen and wake lock are used by the tools themselves; nothing else. */
-  h.set('Permissions-Policy', 'microphone=(), camera=(), geolocation=(), payment=(), fullscreen=(self), screen-wake-lock=(self)');
+  h.set('Permissions-Policy', permissionsFor(html ? permissions : null));
   h.set('Strict-Transport-Security', 'max-age=31536000');
   if (testHost) h.set('X-Robots-Tag', 'noindex, nofollow');
   const ext = (sciezka.match(/\.([a-z0-9]+)$/i) || [])[1];
@@ -82,7 +91,7 @@ function strona404(lang, testHost) {
   return naglowki(new Response(h, { status: 404 }), '/404.html', { html: true, testHost, cache: 'no-store' });
 }
 
-export default {
+const app = {
   async fetch(request, env) {
     const wej = new URL(request.url);
     if (wej.hostname === 'www.' + APEX) { wej.hostname = APEX; return Response.redirect(wej.toString(), 301); }
@@ -109,13 +118,16 @@ export default {
 
     if (p === HEALTH) return json({ ok: true, version: WERSJA });
 
+    const room = p.match(TRANSFER_PATH);
+    if (room) return transferRequest(request, env, room[1], room[2]);
+
     for (const s of STRONY) for (const lang of LANGS) {
       if (p !== '/' + s.path[lang]) continue;
       const urlF = new URL(wej); urlF.pathname = '/' + s.path[lang] + '.html'; urlF.search = '';
       const plik = await env.ASSETS.fetch(new Request(urlF.toString()));
       if (plik.status === 404) return strona404(lang, testHost);
       const rw = new HTMLRewriter().on('script[data-posthog-config]', new SetPostHogConfig(env));
-      return naglowki(rw.transform(plik), '/' + s.path[lang] + '.html', { html: true, testHost, twin: '/' + s.path[innyLang(lang)], lang, csp: s.csp ? cspFor(s.csp) : CSP });
+      return naglowki(rw.transform(plik), '/' + s.path[lang] + '.html', { html: true, testHost, twin: '/' + s.path[innyLang(lang)], lang, csp: s.csp ? cspFor(s.csp) : CSP, permissions: s.permissions });
     }
 
     /* Everything else under /free-tools/ is a static file. Generated pages are reachable only by their clean URL. */
@@ -134,3 +146,6 @@ export default {
     return strona404(p.startsWith('/' + HUB.pl) ? 'pl' : 'en', testHost);
   }
 };
+
+/* The budget gate (hamulec): relay credentials are the one paid call; everything else passes through untouched. */
+export default cloudBudget(app, 'free-tools');

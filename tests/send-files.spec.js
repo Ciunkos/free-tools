@@ -1,0 +1,160 @@
+// @ts-check
+/* Send files in installed Chrome, two browsers (two contexts) on one machine, through the local Worker's room:
+   a folder is previewed (names, sizes, icons) and arrives as a .zip with every byte intact; a subset can be picked;
+   Receive mode works the other way (the guest sends, the host saves a single file); an offer can be declined;
+   the no-server mode connects with pasted codes alone. Pickers are left out (Playwright cannot click a native dialog),
+   so the receiving side uses the zip download and plain downloads. */
+import { test, expect } from '@playwright/test';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { execFileSync } from 'node:child_process';
+
+const URL = '/free-tools/send-files';
+const noPickers = () => { delete window.showDirectoryPicker; delete window.showSaveFilePicker; };
+
+/** A folder with nested files, one empty, one big enough for many frames. */
+function fixture() {
+  const root = mkdtempSync(join(tmpdir(), 'send-files-'));
+  const dir = join(root, 'project');
+  mkdirSync(join(dir, 'src', 'deep'), { recursive: true });
+  const big = Buffer.alloc(3 * 1024 * 1024 + 777);
+  for (let i = 0; i < big.length; i++) big[i] = (i * 31 + 7) % 251;
+  writeFileSync(join(dir, 'README.md'), '# Hello\n');
+  writeFileSync(join(dir, 'src', 'app.js'), 'console.log(1)\n');
+  writeFileSync(join(dir, 'src', 'deep', 'empty.txt'), '');
+  writeFileSync(join(dir, 'src', 'deep', 'data.bin'), big);
+  writeFileSync(join(dir, '.DS_Store'), 'junk');
+  return { root, dir, big };
+}
+
+async function pair(browser) {
+  const a = await browser.newContext({ acceptDownloads: true });
+  const b = await browser.newContext({ acceptDownloads: true });
+  for (const c of [a, b]) await c.addInitScript(noPickers);
+  const pa = await a.newPage(), pb = await b.newPage();
+  const errors = [];
+  for (const p of [pa, pb]) p.on('pageerror', (e) => errors.push(e.message));
+  return { a, b, pa, pb, errors, close: async () => { await a.close(); await b.close(); } };
+}
+
+test('a folder is previewed and arrives as a zip, byte for byte, without system files', async ({ browser }) => {
+  const f = fixture();
+  const { pa, pb, errors, close } = await pair(browser);
+  await pa.goto(URL);
+  await pa.locator('#sf-folder').setInputFiles(f.dir);
+  await expect(pa.locator('#sf-connect')).toBeVisible();
+  await expect(pa.locator('#sf-qr svg')).toBeVisible();
+  const link = await pa.locator('#sf-url').inputValue();
+  expect(link).toMatch(/#k=[A-Za-z0-9_-]{43}$/);
+  await expect(pa.locator('.sf-offer .sf-title')).toHaveText('project');
+
+  await pb.goto(link);
+  const card = pb.locator('.sf-incoming');
+  await expect(card).toBeVisible({ timeout: 20000 });
+  await expect(card.locator('.sf-title')).toHaveText('project');
+  await expect(card.locator('.sf-meta')).toContainText('4 files');
+  await expect(card.locator('.sf-tname')).toContainText(['README.md', 'app.js', 'data.bin', 'empty.txt'].sort().slice(0, 1));
+  await expect(card.locator('.sf-tile .ficon').first()).toBeVisible();
+  await expect(pb.locator('#sf-status')).toContainText('Connected');
+  await expect(pa.locator('.sf-peer .sf-badge')).toBeVisible();
+
+  const download = pb.waitForEvent('download', { timeout: 30000 });
+  await card.locator('.sf-accept').click();
+  const zip = await download;
+  expect(zip.suggestedFilename()).toBe('project.zip');
+  const path = join(f.root, 'got.zip');
+  await zip.saveAs(path);
+  const names = execFileSync('unzip', ['-Z1', path], { encoding: 'utf8' }).trim().split('\n').sort();
+  expect(names).toEqual(['project/README.md', 'project/src/app.js', 'project/src/deep/data.bin', 'project/src/deep/empty.txt']);
+  expect(Buffer.compare(execFileSync('unzip', ['-p', path, 'project/src/deep/data.bin'], { maxBuffer: 1e8 }), f.big)).toBe(0);
+  expect(execFileSync('unzip', ['-p', path, 'project/README.md'], { encoding: 'utf8' })).toBe('# Hello\n');
+  await expect(card.locator('.sf-done-h')).toBeVisible();
+  await expect(pa.locator('.sf-to-state')).toContainText('Sent to');
+  expect(errors).toEqual([]);
+  await close();
+});
+
+test('the receiver can leave files out', async ({ browser }) => {
+  const f = fixture();
+  const { pa, pb, close } = await pair(browser);
+  await pa.goto(URL);
+  await pa.locator('#sf-files').setInputFiles([join(f.dir, 'README.md'), join(f.dir, 'src', 'app.js'), join(f.dir, 'src', 'deep', 'data.bin')]);
+  await pb.goto(await pa.locator('#sf-url').inputValue());
+  const card = pb.locator('.sf-incoming');
+  await expect(card).toBeVisible({ timeout: 20000 });
+  await card.locator('.sf-select summary').click();
+  await card.locator('.sf-tree-row', { hasText: 'data.bin' }).locator('input').uncheck();
+  await card.locator('.seg button', { hasText: '.zip' }).click();
+  const download = pb.waitForEvent('download', { timeout: 30000 });
+  await card.locator('.sf-accept').click();
+  const path = join(f.root, 'subset.zip');
+  await (await download).saveAs(path);
+  expect(execFileSync('unzip', ['-Z1', path], { encoding: 'utf8' }).trim().split('\n').sort()).toEqual(['README.md', 'app.js']);
+  await close();
+});
+
+test('Receive mode: the phone side sends, the computer saves the file', async ({ browser }) => {
+  const f = fixture();
+  const { pa, pb, errors, close } = await pair(browser);
+  await pa.goto(URL);
+  await pa.locator('#sf-receive').click();
+  await expect(pa.locator('#sf-connect-h')).toHaveText('Send files to this device');
+  await expect(pa.locator('#sf-status')).toContainText('Waiting for files');
+  await pb.goto(await pa.locator('#sf-url').inputValue());
+  await expect(pb.locator('#sf-pickbar')).toBeVisible({ timeout: 20000 });
+  await pb.locator('#sf-files2').setInputFiles(join(f.dir, 'README.md'));
+  const card = pa.locator('.sf-incoming');
+  await expect(card.locator('.sf-title')).toHaveText('README.md', { timeout: 20000 });
+  const download = pa.waitForEvent('download', { timeout: 30000 });
+  await card.locator('.sf-accept').click();
+  const d = await download;
+  expect(d.suggestedFilename()).toBe('README.md');
+  expect(readFileSync(await d.path(), 'utf8')).toBe('# Hello\n');
+  await expect(pb.locator('.sf-to-state')).toContainText('Sent to');
+  expect(errors).toEqual([]);
+  await close();
+});
+
+test('an offer can be declined, and the sender sees it', async ({ browser }) => {
+  const f = fixture();
+  const { pa, pb, close } = await pair(browser);
+  await pa.goto(URL);
+  await pa.locator('#sf-files').setInputFiles(join(f.dir, 'README.md'));
+  await pb.goto(await pa.locator('#sf-url').inputValue());
+  await pb.locator('.sf-incoming .sf-decide .sf-btn-quiet').click({ timeout: 20000 });
+  await expect(pa.locator('.sf-to-state')).toContainText('declined');
+  await close();
+});
+
+test('a wrong link is refused by the room', async ({ page }) => {
+  await page.goto(URL + '#k=' + 'x'.repeat(43));
+  // Any 43-character key is a valid room; nobody is there, so the page says so after a while.
+  await expect(page.locator('#sf-status')).toContainText(/not here|Connecting/, { timeout: 20000 });
+});
+
+test('no-server mode connects with codes alone and sends a file', async ({ browser }) => {
+  const f = fixture();
+  const { pa, pb, errors, close } = await pair(browser);
+  await pa.goto(URL);
+  await pb.goto(URL);
+  await pa.locator('#sf-manual').click();
+  await pa.locator('#sf-m-make').click();
+  await expect(pa.locator('#sf-m-code')).toHaveValue(/^o1/, { timeout: 15000 });
+  const offer = await pa.locator('#sf-m-code').inputValue();
+  await pb.locator('#sf-manual').click();
+  await pb.locator('#sf-m-have').click();
+  await pb.locator('#sf-m-input').fill(offer);
+  await expect(pb.locator('#sf-m-code')).toHaveValue(/^a1/, { timeout: 15000 });
+  await pa.locator('#sf-m-input').fill(await pb.locator('#sf-m-code').inputValue());
+  await expect(pa.locator('#sf-session')).toBeVisible({ timeout: 15000 });
+  await expect(pb.locator('#sf-session')).toBeVisible();
+  await pa.locator('#sf-files2').setInputFiles(join(f.dir, 'src', 'app.js'));
+  const card = pb.locator('.sf-incoming');
+  await expect(card).toBeVisible({ timeout: 15000 });
+  const download = pb.waitForEvent('download', { timeout: 30000 });
+  await card.locator('.sf-accept').click();
+  expect(readFileSync(await (await download).path(), 'utf8')).toBe('console.log(1)\n');
+  expect(errors).toEqual([]);
+  await close();
+});

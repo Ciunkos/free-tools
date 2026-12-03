@@ -46,6 +46,13 @@ const TARGETS = {
     pkgs: [['monaco-editor', 'MIT'], ['markdown-it', 'MIT'], ['markdown-it-footnote', 'MIT'], ['dompurify', 'MPL-2.0 OR Apache-2.0'], ['katex', 'MIT'], ['mermaid', 'MIT']],
     title: 'Vendored markdown editor libraries',
     note: 'Monaco is built without its TypeScript, CSS, HTML and JSON language servers; editor.worker.js is its one web worker. katex.js and mermaid.js load only when a document has math or a diagram.'
+  },
+  'send-files': {
+    out: 'tools/send-files/vendor',
+    entries: { zod: 'scripts/vendor-entries/zod.mjs', zip: 'scripts/vendor-entries/zip.mjs', qr: 'scripts/vendor-entries/qr.mjs', jsqr: 'scripts/vendor-entries/jsqr.mjs' },
+    pkgs: [['zod', 'MIT'], ['client-zip', 'MIT'], ['qrcode-generator', 'MIT'], ['jsqr', 'Apache-2.0']],
+    title: 'Vendored send-files libraries',
+    note: 'jsqr.js loads only when the camera reads a code in a browser without BarcodeDetector; zip.js only when files are saved as a .zip.'
   }
 };
 

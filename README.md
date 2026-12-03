@@ -11,6 +11,7 @@ callout. Polish versions live under [/darmowe-narzedzia](https://ciunkos.com/dar
 | Base64 | [/free-tools/base64-encode-decode](https://ciunkos.com/free-tools/base64-encode-decode) | [/darmowe-narzedzia/base64-koduj-dekoduj](https://ciunkos.com/darmowe-narzedzia/base64-koduj-dekoduj) |
 | File converter (34 x-to-y pages) | [/free-tools/converter](https://ciunkos.com/free-tools/converter) | [/darmowe-narzedzia/konwerter](https://ciunkos.com/darmowe-narzedzia/konwerter) |
 | Markdown editor | [/free-tools/markdown-editor](https://ciunkos.com/free-tools/markdown-editor) | [/darmowe-narzedzia/edytor-markdown](https://ciunkos.com/darmowe-narzedzia/edytor-markdown) |
+| Send files | [/free-tools/send-files](https://ciunkos.com/free-tools/send-files) | [/darmowe-narzedzia/przeslij-pliki](https://ciunkos.com/darmowe-narzedzia/przeslij-pliki) |
 
 ## How it is built
 

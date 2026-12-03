@@ -5,6 +5,10 @@ import { writeFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { TOOLS, LIVE, HUB_NAME, LANGS, iconSvg } from '../src/meta.mjs';
 import { PAIRS } from '../tools/converter/pairs.mjs';
 import { fmtName } from '../tools/converter/formats.mjs';
+import { qrcode } from '../tools/send-files/vendor/qr.js';
+
+/* A real QR code (to the tool's page) for the send-files card, so it scans. */
+const QR = (() => { const q = qrcode(0, 'M'); q.addData('https://ciunkos.com/free-tools/send-files'); q.make(); return q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); })();
 
 mkdirSync('public/free-tools/icons', { recursive: true });
 mkdirSync('public/free-tools/og', { recursive: true });
@@ -21,7 +25,8 @@ const COPY = {
   'character-counter': { en: ['Character counter', 'Characters, words and limits as you type.'], pl: ['Licznik znaków', 'Znaki ze spacjami i bez, słowa i limity na bieżąco.'] },
   converter: { en: ['File converter', 'MOV to GIF, MP4 to MP3, HEIC to JPG and more. Nothing is uploaded.'], pl: ['Konwerter plików', 'MOV na GIF, MP4 na MP3, HEIC na JPG i więcej. Bez wysyłania plików.'] },
   base64: { en: ['Base64', 'Encode and decode both ways as you type. Text and files.'], pl: ['Base64', 'Koduj i dekoduj w obie strony na bieżąco. Tekst i pliki.'] },
-  'markdown-editor': { en: ['Markdown editor', 'Live preview, saves to a real file, copies into Gmail and Slack.'], pl: ['Edytor Markdown', 'Podgląd na żywo, zapis do pliku, kopiowanie do Gmaila i Slacka.'] }
+  'markdown-editor': { en: ['Markdown editor', 'Live preview, saves to a real file, copies into Gmail and Slack.'], pl: ['Edytor Markdown', 'Podgląd na żywo, zapis do pliku, kopiowanie do Gmaila i Slacka.'] },
+  'send-files': { en: ['Send files', 'Files and folders straight to another device. No upload, no limit.'], pl: ['Prześlij pliki', 'Pliki i foldery prosto na inne urządzenie. Bez serwera i limitu.'] }
 };
 const art = {
   'white-screen': `<div class="mon"><div class="scr"><span class="dust d1"></span><span class="dust d2"></span><span class="dust d3"></span><span class="swipe"></span></div><div class="neck"></div><div class="foot"></div></div>`,
@@ -30,7 +35,8 @@ const art = {
   'character-counter': `<div class="card"><div class="big">1 800</div><div class="lbl">characters</div><div class="bars"><i style="width:64%"></i><i style="width:92%;background:#ca8a04"></i><i style="width:100%;background:#dc2626"></i></div></div>`,
   converter: `<div class="chips"><b>MOV</b><i>→</i><b class="to">GIF</b><b>HEIC</b><i>→</i><b class="to">JPG</b><b>MP4</b><i>→</i><b class="to">MP3</b></div>`,
   base64: `<div class="card two"><div>Zażółć 🦊</div><div class="arr">→</div><div class="mono">WmHFvMOzxYLEhyDwn6aK</div></div>`,
-  'markdown-editor': `<div class="card" style="width:520px;padding:0;overflow:hidden;display:grid;grid-template-columns:1fr 1fr;font-size:21px;background:#fff;color:#1c1e21;border:0;box-shadow:0 0 120px rgba(255,255,255,.18)"><div style="padding:30px 24px;border-right:1px solid #ececea;font-family:'SF Mono',Menlo,monospace;font-size:18px;line-height:1.75;color:#6b7078"><b style="color:#1d4ed8"># Notes</b><br>- [x] Call<br>- [ ] <b style="color:#1c1e21">**Send**</b><br><br>&gt; Ship it</div><div style="padding:26px 24px;line-height:1.55"><div style="font:800 34px -apple-system,sans-serif;letter-spacing:-.02em;margin-bottom:12px">Notes</div><div style="color:#6b7078">☑ Call</div><div>☐ <b>Send</b></div><div style="margin-top:14px;border-left:3px solid #e3e3de;padding-left:12px;color:#3b3f45">Ship it</div></div></div>`
+  'markdown-editor': `<div class="card" style="width:520px;padding:0;overflow:hidden;display:grid;grid-template-columns:1fr 1fr;font-size:21px;background:#fff;color:#1c1e21;border:0;box-shadow:0 0 120px rgba(255,255,255,.18)"><div style="padding:30px 24px;border-right:1px solid #ececea;font-family:'SF Mono',Menlo,monospace;font-size:18px;line-height:1.75;color:#6b7078"><b style="color:#1d4ed8"># Notes</b><br>- [x] Call<br>- [ ] <b style="color:#1c1e21">**Send**</b><br><br>&gt; Ship it</div><div style="padding:26px 24px;line-height:1.55"><div style="font:800 34px -apple-system,sans-serif;letter-spacing:-.02em;margin-bottom:12px">Notes</div><div style="color:#6b7078">☑ Call</div><div>☐ <b>Send</b></div><div style="margin-top:14px;border-left:3px solid #e3e3de;padding-left:12px;color:#3b3f45">Ship it</div></div></div>`,
+  'send-files': `<div style="display:flex;align-items:center;gap:26px"><div class="card" style="width:190px;height:330px;padding:18px;border-radius:34px;background:#fff;color:#1c1e21;border:0;box-shadow:0 0 120px rgba(255,255,255,.18);display:flex;flex-direction:column;gap:12px"><div style="height:110px;border-radius:16px;background:linear-gradient(135deg,#a5b4fc,#4f46e5)"></div><div style="font:700 19px -apple-system,sans-serif">Screenshot.png</div><div style="height:10px;border-radius:99px;background:#eceaf8"><div style="width:72%;height:100%;border-radius:99px;background:#4f46e5"></div></div><div style="color:#6b7078;font:600 15px -apple-system,sans-serif">24 MB/s</div></div><div style="font:800 54px -apple-system,sans-serif;color:#fff">→</div><div class="card" style="width:250px;padding:22px;border-radius:22px;background:#fff;color:#1c1e21;border:0;box-shadow:0 0 120px rgba(255,255,255,.18)"><div style="width:206px;height:206px">${QR}</div></div></div>`
 };
 const og = (id, lang) => `<!doctype html><html><head><meta charset="utf-8"><style>
 *{box-sizing:border-box;margin:0}body{width:1200px;height:630px;background:#111316;color:#fff;font-family:-apple-system,"SF Pro Display","Segoe UI",Roboto,sans-serif;display:grid;grid-template-columns:600px 600px;overflow:hidden}

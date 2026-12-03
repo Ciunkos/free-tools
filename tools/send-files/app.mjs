@@ -1,0 +1,840 @@
+/* Send files: the page. Pick files (or choose to receive), get a link and QR code, connect browser to browser, preview,
+   accept, watch it move, save. Every name, path and thumbnail from the other side is shown as text or a checked data:
+   image, never as HTML. Analytics get buckets only (protocol.countBucket/sizeBucket), never names or sizes. */
+import { $, track, strings, toast, copy } from '../kit.mjs';
+import { derive, randomId, counter, KEY_RE } from './crypto.mjs';
+import { roomLine } from './signal.mjs';
+import { PeerLink, manualOffer, manualAnswer, applyAnswer, pathOf } from './peer.mjs';
+import { wire, Outbox, Inbox } from './transfer.mjs';
+import { readControl, decodeFrame, buildManifest, manifestCollector, toRanges, fileKind, extOf, formatBytes, describeDevice, countBucket, sizeBucket, VERSION } from './protocol.mjs';
+import { fromInput, fromDrop, fromPaste, withoutClutter, titleOf, thumbnails } from './pick.mjs';
+import { can, pickFolder, folderSink, pickZipFile, zipSink, memorySink, downloadAll } from './save.mjs';
+import { packCode, unpackCode } from './codes.mjs';
+import { fileIcon, folderIcon, GLYPH } from './icons.mjs';
+
+const U = strings();
+const lang = U.lang === 'pl' ? 'pl' : 'en';
+const RELAY_MAX = 5e9;
+const MEMORY_WARN = 1.5e9;
+const ME = describeDevice(navigator.userAgent, navigator.maxTouchPoints);
+const touch = matchMedia('(pointer: coarse)').matches;
+const rules = new Intl.PluralRules(lang === 'pl' ? 'pl-PL' : 'en-US');
+const num = new Intl.NumberFormat(lang === 'pl' ? 'pl-PL' : 'en-US');
+const say = (tpl, vars = {}) => String(tpl).replace(/\{(\w+)\}/g, (_, k) => (vars[k] ?? ''));
+const count = (forms, n) => say(forms[rules.select(n)] ?? forms.other, { n: num.format(n) });
+const size = (n) => formatBytes(n, lang);
+const next = counter();
+const base = location.origin + location.pathname;
+
+/** DOM without HTML strings: text is always text. `html` only ever takes this file's own SVG icons. */
+function h(tag, props = {}, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k === 'class') el.className = v;
+    else if (k === 'text') el.textContent = v;
+    else if (k === 'html') el.innerHTML = v;
+    else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  el.append(...kids.flat().filter((x) => x !== null && x !== undefined && x !== false));
+  return el;
+}
+function btn(label, icon, onclick, cls = 'btn btn-sm') {
+  const b = h('button', { type: 'button', class: cls, onclick });
+  if (icon) b.insertAdjacentHTML('afterbegin', icon);
+  b.append(h('span', { text: label }));
+  return b;
+}
+
+function duration(s) {
+  if (!Number.isFinite(s) || s < 0) return '';
+  if (s < 60) return Math.max(1, Math.round(s)) + ' s';
+  if (s < 3600) return Math.round(s / 60) + ' min';
+  return Math.floor(s / 3600) + ' h ' + Math.round((s % 3600) / 60) + ' min';
+}
+
+/* ---------- state ---------- */
+
+const S = {
+  role: null, // 'host' | 'guest' | 'manual'
+  hostMode: 'send',
+  d: null,
+  me: randomId(16),
+  line: null,
+  lineState: 'idle',
+  refused: null,
+  offer: null, // { manifest, files, thumbs, picked }
+  peers: new Map(),
+  hostSeen: false,
+  hostAway: false
+};
+const els = {
+  sf: $('#sf'), home: $('#sf-home'), session: $('#sf-session'), connect: $('#sf-connect'), qr: $('#sf-qr'), url: $('#sf-url'),
+  status: $('#sf-status'), peers: $('#sf-peers'), out: $('#sf-out'), in: $('#sf-in'), pickbar: $('#sf-pickbar'), pickbarH: $('#sf-pickbar-h'),
+  manual: $('#sf-manual-panel')
+};
+
+function show(state) {
+  els.sf.dataset.state = state;
+  els.home.hidden = state !== 'home';
+  els.session.hidden = state !== 'session';
+  els.manual.hidden = state !== 'manual';
+  if (state !== 'home') els.sf.scrollIntoView({ block: 'start' });
+}
+
+/* ---------- QR codes ---------- */
+
+async function qrInto(el, text, ecc = 'M') {
+  const { qrcode } = await import('./vendor/qr.js');
+  const q = qrcode(0, ecc);
+  q.addData(text);
+  q.make();
+  el.innerHTML = q.createSvgTag({ cellSize: 4, margin: 3, scalable: true });
+}
+
+/* ---------- the room ---------- */
+
+async function startHost(mode) {
+  S.role = 'host';
+  S.hostMode = mode;
+  const key = randomId();
+  S.d = await derive(key);
+  const url = base + '#k=' + key;
+  els.url.value = url;
+  els.connect.hidden = false;
+  $('#sf-connect-h').textContent = mode === 'receive' ? U.openOtherReceive : U.openOther;
+  $('#sf-connect-sub').textContent = mode === 'receive' ? U.openSubReceive : U.openSub;
+  $('#sf-share').hidden = !(navigator.share && touch);
+  await qrInto(els.qr, url);
+  show('session');
+  openLine(true);
+  track('xfer_session', { role: 'host', mode });
+  render();
+}
+
+async function startGuest(key) {
+  S.role = 'guest';
+  try { S.d = await derive(key); } catch { S.refused = 'bad'; show('session'); render(); return; }
+  show('session');
+  openLine(false);
+  track('xfer_session', { role: 'guest' });
+  setTimeout(() => { if (!S.hostSeen) { S.hostAway = true; render(); } }, 12000);
+  render();
+}
+
+function openLine(host) {
+  S.line = roomLine({
+    room: S.d.room,
+    hello: () => ({ proof: S.d.proof, session: S.me, host, device: ME.label }),
+    on: {
+      welcome: (peers) => { for (const who of peers) consider(who); render(); },
+      joined: (who) => { consider(who); render(); },
+      away: (session) => { const p = S.peers.get(session); if (p) { p.here = false; render(); } },
+      left: (session) => { const p = S.peers.get(session); if (p) gone(p); },
+      signal: (from, data) => {
+        let p = S.peers.get(from);
+        if (!p && S.role === 'host') p = addPeer({ session: from, device: '', host: false });
+        p?.link?.receive(data);
+      },
+      line: (state) => { S.lineState = state; render(); },
+      refused: (code) => { S.refused = code === 4410 ? 'taken' : 'bad'; render(); }
+    }
+  });
+}
+
+/** The host connects to every guest; a guest only to the host. */
+function consider(who) {
+  if (S.role === 'host' ? who.host : !who.host) return;
+  if (who.host) { S.hostSeen = true; S.hostAway = false; }
+  const p = S.peers.get(who.session);
+  if (p) { p.here = true; p.device ||= who.device; return; }
+  addPeer(who);
+}
+
+function newPeer(session, device) {
+  return { session, device: device || '', kind: 'computer', here: true, open: false, state: 'connecting', path: 'unknown', outs: new Map(), ins: new Map(), collector: manifestCollector(), active: null, link: null, w: null };
+}
+
+function addPeer(who) {
+  const p = newPeer(who.session, who.device);
+  p.link = new PeerLink({
+    me: S.me, them: who.session, auth: S.d.auth, next, offerer: S.role === 'host',
+    send: (to, data) => S.line.send(to, data),
+    relay: () => askRelay(p),
+    onState: (state, link) => { p.state = state; p.path = link.path; if (state === 'connected' && link.path === 'relay') track('xfer_relay_used'); render(); }
+  });
+  attach(p, p.link.channel);
+  S.peers.set(p.session, p);
+  return p;
+}
+
+function gone(p) {
+  p.here = false;
+  p.left = true;
+  for (const o of p.outs.values()) if (['offered', 'sending', 'paused'].includes(o.box.state)) o.box.cancel();
+  for (const inc of p.ins.values()) if (inc.inbox?.state === 'receiving') { inc.byOther = true; inc.inbox.cancel(); }
+  p.link?.close();
+  render();
+}
+
+/** Relay credentials from the room: once per connection, for at most 5 GB (all that is reserved for it). */
+async function askRelay(p) {
+  const mine = S.offer?.manifest.total;
+  const bytes = Math.min(RELAY_MAX, S.role === 'host' && S.hostMode === 'send' && mine ? mine : RELAY_MAX);
+  try {
+    const res = await fetch('/free-tools/send-files/relay/' + S.d.room, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ proof: S.d.proof, session: S.me, bytes }), signal: AbortSignal.timeout(10000) });
+    if (res.status === 429) {
+      const body = await res.json().catch(() => ({}));
+      p.relayBudget = body.odnowienie ? new Date(body.odnowienie) : true;
+      return null;
+    }
+    if (!res.ok) return null;
+    const body = await res.json();
+    return Array.isArray(body.iceServers) ? body.iceServers : null;
+  } catch { return null; }
+}
+
+/* ---------- a connection's messages ---------- */
+
+function attach(p, channel) {
+  p.w = wire(channel);
+  const opened = () => {
+    p.open = true;
+    p.w.json({ t: 'hello', v: VERSION, device: ME.label, kind: ME.kind, ...(S.role === 'host' ? { mode: S.hostMode } : {}) });
+    // After a reconnection: what was on offer or under way is announced again; the receiver resumes from where it was.
+    for (const o of p.outs.values()) if (['offered', 'sending', 'paused'].includes(o.box.state)) o.box.announce(p.w);
+    offerTo(p);
+    render();
+  };
+  if (channel.readyState === 'open') opened(); else channel.addEventListener('open', opened);
+  channel.addEventListener('close', () => { p.open = false; render(); });
+  channel.addEventListener('message', (e) => onMessage(p, e.data));
+}
+
+function onMessage(p, data) {
+  if (typeof data !== 'string') {
+    const f = decodeFrame(data);
+    if (f && p.active) p.active.frame(f, p.w);
+    return;
+  }
+  const m = readControl(data);
+  if (!m) return;
+  const out = 'id' in m ? p.outs.get(m.id) : null;
+  const inc = 'id' in m ? p.ins.get(m.id) : null;
+  switch (m.t) {
+    case 'hello': p.device = m.device || p.device; p.kind = m.kind; p.mode = m.mode; break;
+    case 'manifest': { const man = p.collector.add(m); if (man) incoming(p, man); break; }
+    case 'thumb': if (inc) inc.thumbs.set(m.entry, m.data); break;
+    case 'accept': if (out) startSending(p, out, m); break;
+    case 'ack': out?.box.ack(m.bytes); return;
+    case 'done': inc?.inbox?.done(p.w); return;
+    case 'saved': if (out) { out.box.saved(); track('xfer_done', { side: 'sender', kind: p.path }); } break;
+    case 'decline': out?.box.set('declined'); break;
+    case 'pause': out?.box.pause(); if (inc) inc.pausedByOther = true; break;
+    case 'resume': out?.box.resume(); if (inc) inc.pausedByOther = false; break;
+    case 'cancel':
+      if (out && !['saved', 'canceled'].includes(out.box.state)) { out.byOther = true; out.why = m.why; out.box.cancel(); }
+      if (inc) { inc.byOther = true; inc.why = m.why; if (inc.inbox) inc.inbox.cancel(); else inc.withdrawn = true; }
+      break;
+    case 'withdraw': if (inc && !inc.inbox) inc.withdrawn = true; break;
+  }
+  render();
+}
+
+/* ---------- sending ---------- */
+
+function setOffer(picked) {
+  const list = $('#sf-clutter').checked ? withoutClutter(picked) : picked;
+  if (!list.length) { toast(U.nothing); return; }
+  const manifest = buildManifest(list, randomId(16), titleOf(list) || count(U.files, list.length));
+  const old = S.offer;
+  S.offer = { manifest, files: list.map((x) => x.file), thumbs: [], picked: list };
+  for (const p of S.peers.values()) {
+    const o = old && p.outs.get(old.manifest.id);
+    if (o && o.box.state === 'offered') { p.w?.json({ t: 'withdraw', id: old.manifest.id }); p.outs.delete(old.manifest.id); }
+    if (p.open) offerTo(p);
+  }
+  track('xfer_picked', { files: countBucket(list.length), size: sizeBucket(manifest.total) });
+  thumbnails(list).then((thumbs) => {
+    if (S.offer?.manifest.id !== manifest.id) return;
+    S.offer.thumbs = thumbs;
+    for (const p of S.peers.values()) {
+      const o = p.outs.get(manifest.id);
+      if (!o || !p.open) continue;
+      o.box.thumbs = thumbs;
+      if (o.box.state === 'offered') for (const t of thumbs) p.w.json({ t: 'thumb', id: manifest.id, entry: t.entry, data: t.data });
+    }
+    render();
+  });
+  render();
+}
+
+function offerTo(p) {
+  if (!S.offer || !p.open || p.outs.has(S.offer.manifest.id)) return;
+  const box = new Outbox(S.offer, { onProgress: schedule, onState: (state) => { if (state === 'failed') track('xfer_failed', { side: 'sender', why: 'read' }); render(); } });
+  box.thumbs = S.offer.thumbs;
+  p.outs.set(S.offer.manifest.id, { box, peer: p, samples: [] });
+  box.announce(p.w);
+}
+
+function startSending(p, out, accept) {
+  if (p.path === 'relay' && out.box.manifest.total > RELAY_MAX) {
+    p.w.json({ t: 'cancel', id: out.box.manifest.id, why: 'too_big_for_relay' });
+    out.tooBig = true;
+    out.box.set('canceled');
+    return;
+  }
+  out.samples = [];
+  out.box.accept(p.w, accept);
+  track('xfer_started', { files: countBucket(out.box.manifest.entries.length), size: sizeBucket(out.box.manifest.total), kind: p.path });
+}
+
+/* ---------- receiving ---------- */
+
+function incoming(p, man) {
+  const inc = p.ins.get(man.id);
+  if (inc?.inbox?.state === 'receiving') { p.w.json(inc.inbox.resumeMessage()); return; }
+  if (inc) return;
+  const files = man.entries.length;
+  const mode = files === 1 ? 'files' : can.folder() && !touch ? 'folder' : touch && files <= 50 ? 'files' : 'zip';
+  p.ins.set(man.id, { manifest: man, thumbs: new Map(), inbox: null, skip: new Set(), mode, samples: [] });
+}
+
+const zipName = (man) => (man.name || 'files').replace(/\.[a-z0-9]{1,6}$/i, '') + '.zip';
+
+async function accept(p, inc) {
+  if (p.active?.state === 'receiving') { toast(U.waitCurrent); return; }
+  const man = inc.manifest;
+  let sink;
+  try {
+    if (inc.mode === 'folder') sink = folderSink(await pickFolder());
+    else if (inc.mode === 'zip') sink = await zipSink(zipName(man), can.pickFile() ? await pickZipFile(zipName(man)) : null);
+    else sink = memorySink();
+  } catch (e) {
+    if (e?.name !== 'AbortError') toast(String(e?.message || e));
+    return;
+  }
+  inc.samples = [];
+  inc.inbox = new Inbox(man, sink, {
+    onProgress: schedule,
+    onState: (state) => {
+      if (state === 'saved') { track('xfer_done', { side: 'receiver', kind: p.path, mode: inc.mode }); saved(inc); }
+      if (state === 'failed') track('xfer_failed', { side: 'receiver', why: inc.inbox.error?.name || 'write' });
+      render();
+    }
+  });
+  p.active = inc.inbox;
+  p.w.json(inc.inbox.accept(toRanges([...inc.skip])));
+  render();
+}
+
+function saved(inc) {
+  const r = inc.inbox.result;
+  // One file on a computer goes to Downloads at once, as people expect; phones get a Save or share button (a tap is needed).
+  if (r?.kind === 'files' && r.files.length === 1 && !touch) downloadAll(r.files);
+}
+
+function decline(p, inc) {
+  p.w?.json({ t: 'decline', id: inc.manifest.id });
+  inc.declined = true;
+  render();
+}
+
+/* ---------- wake lock, leaving ---------- */
+
+let lock = null;
+const busy = () => [...S.peers.values()].some((p) => [...p.outs.values()].some((o) => ['sending', 'paused'].includes(o.box.state)) || p.active?.state === 'receiving');
+async function keepAwake() {
+  const want = busy();
+  if (want && !lock && document.visibilityState === 'visible') { try { lock = await navigator.wakeLock?.request('screen'); lock?.addEventListener('release', () => { lock = null; }); } catch { lock = null; } }
+  if (!want && lock) { lock.release().catch(() => {}); lock = null; }
+}
+document.addEventListener('visibilitychange', keepAwake);
+addEventListener('beforeunload', (e) => {
+  const sharing = S.role === 'host' && [...S.peers.values()].some((p) => p.open);
+  if (busy() || sharing) { e.preventDefault(); e.returnValue = U.leaveWarn; }
+});
+
+/* ---------- rendering ---------- */
+
+let frame = 0;
+function schedule() { if (!frame) frame = requestAnimationFrame(() => { frame = 0; tick(); }); }
+setInterval(() => { if (busy()) tick(); }, 500);
+
+function statusText() {
+  if (S.refused) return [S.refused === 'taken' ? U.taken : U.badLink, 'error'];
+  const peers = [...S.peers.values()];
+  if (S.role === 'guest') {
+    const host = peers.find((p) => !p.left);
+    if (!host) return peers.some((p) => p.left) ? [U.hostGone, 'error'] : S.hostAway ? [U.hostAway, 'warn'] : [U.connecting, ''];
+    return peerText(host);
+  }
+  if (S.role === 'manual') { const p = peers[0]; return p ? (p.state === 'lost' ? [U.manualLost, 'error'] : peerText(p)) : ['', '']; }
+  const live = peers.filter((p) => !p.left);
+  if (!live.length) return [S.lineState === 'reconnecting' ? U.reconnecting : S.hostMode === 'receive' ? U.waitingReceive : U.waiting, ''];
+  if (live.length === 1) return peerText(live[0]);
+  return ['', ''];
+}
+
+function peerText(p) {
+  const device = p.device || U.connecting;
+  if (p.open && p.state !== 'reconnecting') return [say(U.connected, { device }), 'ok'];
+  if (p.state === 'relaying') return [U.relaying, 'warn'];
+  if (p.state === 'no-relay') return [p.relayBudget ? say(U.relayBudget, { when: p.relayBudget instanceof Date ? p.relayBudget.toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit' }) : U.relayLater }) : U.noRelay, 'error'];
+  if (p.state === 'reconnecting' || (!p.here && !p.left)) return [U.reconnecting, 'warn'];
+  return [p.device ? say(U.connectingTo, { device: p.device }) : U.connecting, ''];
+}
+
+function pathBadge(p) {
+  if (!p.open) return null;
+  const icon = { lan: GLYPH.wifi, direct: GLYPH.globe, relay: GLYPH.relay }[p.path] || GLYPH.lock;
+  const b = h('span', { class: 'sf-badge sf-badge-' + p.path, title: U.pathTitle[p.path] || '', html: icon });
+  b.append(h('span', { text: U.path[p.path] || U.path.unknown }));
+  return b;
+}
+
+function render() {
+  if (els.sf.dataset.state === 'home') return;
+  const [text, tone] = statusText();
+  els.status.textContent = text;
+  els.status.dataset.tone = tone;
+  els.status.hidden = !text;
+  // Once someone is connected, the QR code steps back (it stays for more devices on the host).
+  els.connect.classList.toggle('is-small', [...S.peers.values()].some((p) => p.open));
+  renderPeers();
+  renderOut();
+  renderIn();
+  renderPickbar();
+  keepAwake();
+  tick();
+}
+
+function renderPeers() {
+  const list = [...S.peers.values()].filter((p) => !p.left && (S.role === 'host' || p.open));
+  els.peers.replaceChildren(...list.map((p) => {
+    const li = h('li', { class: 'sf-peer' });
+    li.insertAdjacentHTML('afterbegin', GLYPH[p.kind] || GLYPH.computer);
+    li.append(h('span', { class: 'sf-peer-name', text: p.device || U.connecting }));
+    const badge = pathBadge(p);
+    if (badge) li.append(badge);
+    else li.append(h('span', { class: 'sf-peer-state', text: peerText(p)[0] }));
+    return li;
+  }));
+  els.peers.hidden = !list.length;
+}
+
+/* A grid of the first few items: thumbnails where there are some, file icons otherwise. */
+function grid(entries, thumbs, max = 8) {
+  const shown = entries.slice(0, max);
+  const g = h('ul', { class: 'sf-grid' }, shown.map((e) => {
+    const name = e.path.split('/').pop();
+    const t = thumbs.get ? thumbs.get(e.id) : thumbs.find?.((x) => x.entry === e.id)?.data;
+    const tile = h('li', { class: 'sf-tile', title: e.path });
+    if (t && /^data:image\/(jpeg|webp|png);base64,/.test(t)) tile.append(h('img', { src: t, alt: '', class: 'sf-thumb', loading: 'lazy', decoding: 'async' }));
+    else tile.append(h('span', { class: 'sf-ficon', html: fileIcon(fileKind(e.path, e.type), extOf(e.path)) }));
+    tile.append(h('span', { class: 'sf-tname', text: name }), h('span', { class: 'sf-tsize', text: size(e.size) }));
+    return tile;
+  }));
+  if (entries.length > max) g.append(h('li', { class: 'sf-tile sf-more', text: say(U.andMore, { n: num.format(entries.length - max) }) }));
+  return g;
+}
+
+/** The top level of a transfer: each top folder (with its count and size) and each loose file. */
+function groups(man) {
+  const out = new Map();
+  for (const e of man.entries) {
+    const slash = e.path.indexOf('/');
+    const key = slash > 0 ? e.path.slice(0, slash) : '\u0000' + e.id;
+    let g = out.get(key);
+    if (!g) out.set(key, (g = { name: slash > 0 ? e.path.slice(0, slash) : e.path, folder: slash > 0, ids: [], size: 0, sub: new Set(), first: e }));
+    g.ids.push(e.id);
+    g.size += e.size;
+    if (slash > 0) { const rest = e.path.slice(slash + 1); if (rest.includes('/')) g.sub.add(rest.split('/')[0]); }
+  }
+  return [...out.values()];
+}
+
+function summary(man) {
+  const folders = new Set(man.entries.filter((e) => e.path.includes('/')).flatMap((e) => { const parts = e.path.split('/').slice(0, -1); return parts.map((_, i) => parts.slice(0, i + 1).join('/')); })).size;
+  return [count(U.files, man.entries.length), folders ? count(U.folders, folders) : null, size(man.total)].filter(Boolean).join(' · ');
+}
+
+function progressBlock(t, hooks) {
+  const wrap = h('div', { class: 'sf-prog' });
+  const bar = h('div', { class: 'sf-bar', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': '0' }, h('span'));
+  const line = h('p', { class: 'sf-prog-text' });
+  const now = h('p', { class: 'sf-prog-file' });
+  const actions = h('div', { class: 'sf-prog-actions' });
+  if (hooks.pause) actions.append(btn(t.paused ? U.resume : U.pause, t.paused ? GLYPH.play : GLYPH.pause, hooks.pause));
+  if (hooks.cancel) actions.append(btn(U.cancel, GLYPH.x, hooks.cancel, 'btn btn-sm sf-btn-quiet'));
+  wrap.append(bar, line, now, actions);
+  return { wrap, bar, line, now };
+}
+
+/* Bytes per second over the last few seconds. */
+function speedOf(t, done) {
+  const at = performance.now();
+  t.samples.push([at, done]);
+  while (t.samples.length > 2 && at - t.samples[0][0] > 4000) t.samples.shift();
+  const [a, b] = [t.samples[0], t.samples[t.samples.length - 1]];
+  return b[0] - a[0] > 500 ? ((b[1] - a[1]) * 1000) / (b[0] - a[0]) : 0;
+}
+
+function fillProgress(view, t, done, total, current, paused) {
+  if (!view) return;
+  const pct = total ? Math.min(100, (done / total) * 100) : 100;
+  view.bar.firstChild.style.width = pct.toFixed(1) + '%';
+  view.bar.setAttribute('aria-valuenow', String(Math.round(pct)));
+  const speed = speedOf(t, done);
+  const parts = [say(U.progress, { done: size(done), total: size(total) })];
+  if (paused) parts.push(U.paused);
+  else if (speed > 0) { parts.push(say(U.speed, { speed: size(speed) })); if (total > done) parts.push(say(U.left, { time: duration((total - done) / speed) })); }
+  view.line.textContent = parts.join(' · ');
+  view.now.textContent = current || '';
+}
+
+function renderOut() {
+  const cards = [];
+  if (S.offer) {
+    const man = S.offer.manifest;
+    const card = h('article', { class: 'sf-card sf-offer' });
+    card.append(h('p', { class: 'sf-kicker', text: U.sending }), h('h2', { class: 'sf-title', text: man.name }), h('p', { class: 'sf-meta', text: summary(man) }), grid(man.entries, S.offer.thumbs));
+    const started = [...S.peers.values()].some((p) => { const o = p.outs.get(man.id); return o && o.box.state !== 'offered'; });
+    if (!started) {
+      const add = h('label', { class: 'btn btn-sm', for: 'sf-add' });
+      add.insertAdjacentHTML('afterbegin', GLYPH.plus);
+      add.append(h('span', { text: U.addMore }));
+      const input = h('input', { type: 'file', id: 'sf-add', class: 'sr', multiple: true, onchange: (e) => { setOffer([...S.offer.picked, ...fromInput(e.target.files)]); } });
+      card.append(h('div', { class: 'sf-row' }, add, input, btn(U.remove, GLYPH.x, () => withdraw(), 'btn btn-sm sf-btn-quiet')));
+    }
+    for (const p of S.peers.values()) {
+      const o = p.outs.get(man.id);
+      if (!o) continue;
+      const row = h('div', { class: 'sf-to' });
+      row.append(h('p', { class: 'sf-to-h' }, h('span', { class: 'sf-to-dev', text: '→ ' + (p.device || '…') }), h('span', { class: 'sf-to-state', text: outState(o, p) })));
+      o.view = null;
+      if (['sending', 'paused'].includes(o.box.state)) {
+        o.view = progressBlock({ paused: o.box.paused }, { pause: () => { o.box.paused ? o.box.resume() : o.box.pause(); p.w?.json({ t: o.box.paused ? 'pause' : 'resume', id: man.id }); render(); }, cancel: () => { o.box.cancel(); p.w?.json({ t: 'cancel', id: man.id }); render(); } });
+        row.append(o.view.wrap);
+      }
+      card.append(row);
+    }
+    cards.push(card);
+  }
+  els.out.replaceChildren(...cards);
+}
+
+function outState(o, p) {
+  const device = p.device || '…';
+  switch (o.box.state) {
+    case 'offered': return p.open ? '' : U.reconnecting;
+    case 'sending': return p.open ? '' : U.reconnecting;
+    case 'paused': return U.paused;
+    case 'sent': return '…';
+    case 'saved': return say(U.sentTo, { device });
+    case 'declined': return say(U.declined, { device });
+    case 'failed': return say(U.failed, { why: U.why.read_error });
+    case 'canceled': return o.tooBig ? say(U.tooBigRelay, { size: size(RELAY_MAX) }) : o.byOther ? U.canceledByOther : U.canceled;
+    default: return '';
+  }
+}
+
+function withdraw() {
+  if (!S.offer) return;
+  for (const p of S.peers.values()) { if (p.outs.has(S.offer.manifest.id)) p.w?.json({ t: 'withdraw', id: S.offer.manifest.id }); p.outs.delete(S.offer.manifest.id); }
+  S.offer = null;
+  render();
+}
+
+function renderIn() {
+  const cards = [];
+  for (const p of S.peers.values()) for (const inc of p.ins.values()) {
+    if (inc.withdrawn && !inc.inbox) continue;
+    cards.push(incomingCard(p, inc));
+  }
+  els.in.replaceChildren(...cards);
+}
+
+function incomingCard(p, inc) {
+  const man = inc.manifest;
+  const card = h('article', { class: 'sf-card sf-incoming' });
+  const kicker = h('p', { class: 'sf-kicker' });
+  kicker.insertAdjacentHTML('afterbegin', GLYPH[p.kind] || GLYPH.computer);
+  kicker.append(h('span', { text: say(U.offerFrom, { device: p.device || '…' }) }));
+  card.append(kicker, h('h2', { class: 'sf-title', text: man.name }), h('p', { class: 'sf-meta', text: summary(man) }), grid(man.entries, inc.thumbs));
+  const state = inc.inbox?.state;
+  inc.view = null;
+  if (inc.declined) { card.append(h('p', { class: 'sf-note', text: U.canceled })); return card; }
+  if (!inc.inbox) {
+    const gs = groups(man);
+    if (gs.length > 1) card.append(selection(man, inc, gs));
+    card.append(modes(man, inc));
+    const planned = man.entries.filter((e) => !inc.skip.has(e.id)).reduce((n, e) => n + e.size, 0);
+    if ((inc.mode === 'files' || (inc.mode === 'zip' && !can.pickFile())) && planned > MEMORY_WARN) card.append(h('p', { class: 'sf-note', text: U.memoryNote }));
+    const go = btn(U.accept, GLYPH.check, () => accept(p, inc), 'drop-btn drop-btn-sm sf-accept');
+    go.disabled = !p.open || inc.skip.size === man.entries.length;
+    card.append(h('div', { class: 'sf-row sf-decide' }, go, btn(U.decline, null, () => decline(p, inc), 'btn sf-btn-quiet')));
+    return card;
+  }
+  if (state === 'receiving') {
+    inc.view = progressBlock({ paused: inc.paused }, {
+      pause: () => { inc.paused = !inc.paused; p.w.json({ t: inc.paused ? 'pause' : 'resume', id: man.id }); render(); },
+      cancel: () => { p.w.json({ t: 'cancel', id: man.id }); inc.inbox.cancel(); render(); }
+    });
+    card.append(inc.view.wrap);
+    if (inc.pausedByOther) card.append(h('p', { class: 'sf-note', text: U.pausedOther }));
+    if (!p.open) card.append(h('p', { class: 'sf-note', text: U.reconnecting }));
+  } else if (state === 'saved') card.append(savedBlock(inc));
+  else if (state === 'failed') card.append(h('p', { class: 'sf-note sf-error', text: say(U.failed, { why: U.why[inc.why] || U.why.write_error }) }));
+  else if (state === 'canceled') card.append(h('p', { class: 'sf-note', text: inc.byOther ? (inc.why === 'too_big_for_relay' ? say(U.tooBigRelay, { size: size(RELAY_MAX) }) : U.canceledByOther) : U.canceled }));
+  return card;
+}
+
+function selection(man, inc, gs) {
+  const box = h('details', { class: 'sf-select' });
+  box.append(h('summary', { text: say(U.showAll, { n: num.format(gs.length) }) }));
+  const ul = h('ul', { class: 'sf-tree' });
+  for (const g of gs.slice(0, 500)) {
+    const id = 'sf-g-' + man.id + '-' + g.ids[0];
+    const cb = h('input', { type: 'checkbox', id, onchange: (e) => { for (const x of g.ids) e.target.checked ? inc.skip.delete(x) : inc.skip.add(x); render(); } });
+    cb.checked = !g.ids.every((x) => inc.skip.has(x));
+    const label = h('label', { for: id, class: 'sf-tree-row' }, cb, h('span', { class: 'sf-ficon sf-ficon-sm', html: g.folder ? folderIcon() : fileIcon(fileKind(g.first.path, g.first.type), extOf(g.first.path)) }), h('span', { class: 'sf-tree-name', text: g.name }), h('span', { class: 'sf-tree-meta', text: (g.folder ? count(U.files, g.ids.length) + ' · ' : '') + size(g.size) }));
+    ul.append(h('li', {}, label));
+  }
+  box.append(ul);
+  return box;
+}
+
+function modes(man, inc) {
+  const many = man.entries.length > 1;
+  const options = [
+    can.folder() && many ? ['folder', U.modeFolder, GLYPH.folder, U.modeFolderHint] : null,
+    many ? ['zip', U.modeZip, GLYPH.zip, U.modeZipHint] : null,
+    ['files', many ? U.modeFiles : U.modeFile, GLYPH.files, U.modeFilesHint]
+  ].filter(Boolean);
+  if (options.length < 2) return null;
+  const wrap = h('div', { class: 'sf-modes' });
+  const seg = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': U.saveAs });
+  for (const [mode, label, icon] of options) {
+    const b = h('button', { type: 'button', role: 'radio', 'aria-checked': String(inc.mode === mode), 'aria-pressed': String(inc.mode === mode), onclick: () => { inc.mode = mode; render(); } });
+    b.insertAdjacentHTML('afterbegin', icon);
+    b.append(h('span', { text: label }));
+    seg.append(b);
+  }
+  wrap.append(h('span', { class: 'sf-modes-l', text: U.saveAs }), seg, h('p', { class: 'sf-modes-hint', text: (options.find((o) => o[0] === inc.mode) || options[0])[3] }));
+  return wrap;
+}
+
+function savedBlock(inc) {
+  const r = inc.inbox.result || {};
+  const wrap = h('div', { class: 'sf-done' });
+  const head = h('p', { class: 'sf-done-h' });
+  head.insertAdjacentHTML('afterbegin', GLYPH.check);
+  head.append(h('span', { text: r.kind === 'folder' ? say(U.savedFolder, { name: r.name }) : r.kind === 'zip' ? say(U.savedZip, { name: r.name }) : U.savedAll }));
+  wrap.append(head);
+  if (r.kind === 'folder') wrap.append(h('p', { class: 'sf-note', text: U.openFolder }));
+  if (r.kind === 'files') {
+    const row = h('div', { class: 'sf-row' });
+    if (can.shareFiles(r.files)) row.append(btn(U.shareFiles, GLYPH.share, () => navigator.share({ files: r.files }).catch(() => {}), 'drop-btn drop-btn-sm'));
+    row.append(btn(r.files.length > 1 ? U.downloadAll : U.download, GLYPH.download, () => downloadAll(r.files)));
+    wrap.append(row);
+  }
+  if (r.kind === 'zip' && r.blob) wrap.append(h('div', { class: 'sf-row' }, btn(U.download, GLYPH.download, () => downloadAll([new File([r.blob], r.name, { type: 'application/zip' })]))));
+  return wrap;
+}
+
+function renderPickbar() {
+  const live = [...S.peers.values()].filter((p) => p.open);
+  const offerBusy = S.offer && live.some((p) => { const o = p.outs.get(S.offer.manifest.id); return !o || ['offered', 'sending', 'paused', 'sent'].includes(o.box.state); });
+  const receivingHost = S.role === 'host' && S.hostMode === 'receive' && ![...S.peers.values()].some((p) => [...p.ins.values()].some((i) => i.inbox?.state === 'saved'));
+  const show = live.length > 0 && !offerBusy && !receivingHost;
+  els.pickbar.hidden = !show;
+  if (show) {
+    const finished = S.offer || [...S.peers.values()].some((p) => p.ins.size);
+    els.pickbarH.textContent = finished && S.role !== 'host' ? U.sendBack : live.length === 1 ? say(U.sendTo, { device: live[0].device || '…' }) : U.chooseToSend;
+  }
+}
+
+/* Progress numbers only: cheap enough for every frame, and no focus is lost. */
+function tick() {
+  for (const p of S.peers.values()) {
+    for (const o of p.outs.values()) {
+      if (!o.view) continue;
+      const current = o.box.manifest.entries.find((e) => e.id === currentOf(o.box))?.path;
+      fillProgress(o.view, o, o.box.acked, o.box.planned, current, o.box.paused);
+    }
+    for (const inc of p.ins.values()) {
+      if (!inc.view || !inc.inbox) continue;
+      const step = inc.inbox.steps[inc.inbox.index];
+      fillProgress(inc.view, inc, inc.inbox.written, inc.inbox.planned, step?.entry.path, inc.paused);
+    }
+  }
+}
+const currentOf = (box) => {
+  // The file being acknowledged now: where acked bytes fall in the plan.
+  let left = box.acked;
+  for (const e of box.manifest.entries) { if (left < e.size) return e.id; left -= e.size; }
+  return -1;
+};
+
+/* ---------- picking ---------- */
+
+async function picked(list) {
+  if (!list.length) return;
+  if (!S.role) { setOffer(list); if (S.offer) await startHost('send'); return; }
+  setOffer(list);
+}
+
+for (const id of ['sf-files', 'sf-folder', 'sf-files2', 'sf-folder2']) {
+  const input = $('#' + id);
+  input.addEventListener('change', () => { picked(fromInput(input.files)); input.value = ''; });
+}
+if (!('webkitdirectory' in document.createElement('input')) || /iPhone|iPad/.test(navigator.userAgent)) for (const b of document.querySelectorAll('.sf-folder-btn')) b.hidden = true;
+if (touch) $('.sf-hint').textContent = U.hintTouch;
+
+const canDrop = () => els.sf.dataset.state === 'home' || (els.sf.dataset.state === 'session' && !els.pickbar.hidden);
+let depth = 0;
+addEventListener('dragenter', (e) => { if (!e.dataTransfer?.types?.includes('Files') || !canDrop()) return; depth++; document.body.classList.add('dragging'); });
+addEventListener('dragleave', () => { depth = Math.max(0, depth - 1); if (!depth) document.body.classList.remove('dragging'); });
+addEventListener('dragover', (e) => { if (e.dataTransfer?.types?.includes('Files') && canDrop()) e.preventDefault(); });
+addEventListener('drop', async (e) => {
+  if (!e.dataTransfer?.types?.includes('Files') || !canDrop()) return;
+  e.preventDefault();
+  depth = 0;
+  document.body.classList.remove('dragging');
+  picked(await fromDrop(e.dataTransfer));
+});
+addEventListener('paste', (e) => {
+  if (e.target.closest?.('input, textarea') || !canDrop()) return;
+  const list = fromPaste(e.clipboardData);
+  if (list.length) { e.preventDefault(); picked(list); }
+});
+
+$('#sf-receive').addEventListener('click', () => startHost('receive'));
+$('#sf-copy').addEventListener('click', () => copy(els.url.value, U.copied));
+$('#sf-share').addEventListener('click', () => navigator.share({ url: els.url.value }).catch(() => {}));
+els.url.addEventListener('focus', () => els.url.select());
+
+/* ---------- manual mode ---------- */
+
+const M = { show: $('#sf-m-show'), read: $('#sf-m-read'), start: $('#sf-m-start'), qr: $('#sf-m-qr'), code: $('#sf-m-code'), input: $('#sf-m-input'), video: $('#sf-m-video'), error: $('#sf-m-error') };
+let onCode = null, scanning = null;
+
+function showCode(title, text, qrText, code) {
+  M.start.hidden = true;
+  M.show.hidden = false;
+  $('#sf-m-show-h').textContent = title;
+  $('#sf-m-show-p').textContent = text;
+  M.code.value = code;
+  qrInto(M.qr, qrText, 'L');
+}
+function readCode(label, handler) {
+  M.start.hidden = true;
+  M.read.hidden = false;
+  $('#sf-m-read-l').textContent = label;
+  M.input.value = '';
+  M.error.hidden = true;
+  onCode = handler;
+}
+async function tryCode(text) {
+  if (!onCode || !text) return;
+  const got = await unpackCode(text);
+  const handler = onCode;
+  if (!got || !(await handler(got))) { M.error.textContent = U.badCode; M.error.hidden = false; return; }
+  onCode = null;
+  M.read.hidden = true;
+  stopScan();
+}
+M.input.addEventListener('input', () => tryCode(M.input.value));
+$('#sf-m-copy').addEventListener('click', () => copy(M.code.value, U.codeCopy));
+M.code.addEventListener('focus', () => M.code.select());
+
+function manualPeer(pc, channel) {
+  S.role = 'manual';
+  const p = newPeer('manual', '');
+  S.peers.set('manual', p);
+  attach(p, channel);
+  channel.addEventListener('open', () => {
+    show('session');
+    pathOf(pc).then((path) => { p.path = path; render(); });
+    track('xfer_manual_connected');
+  });
+  pc.addEventListener('connectionstatechange', () => {
+    const s = pc.connectionState;
+    p.state = s === 'connected' ? 'connected' : s === 'failed' || s === 'closed' ? 'lost' : 'reconnecting';
+    render();
+  });
+}
+
+$('#sf-manual').addEventListener('click', () => { show('manual'); track('xfer_manual'); });
+$('#sf-m-make').addEventListener('click', async () => {
+  M.start.hidden = true;
+  M.show.hidden = false;
+  $('#sf-m-show-h').textContent = U.makingCode;
+  const { pc, channel, sdp } = await manualOffer();
+  const code = await packCode('o', sdp);
+  showCode(U.offerCodeH, U.offerCodeP, base + '#c=' + code, code);
+  manualPeer(pc, channel);
+  readCode(U.pasteReply, async (got) => { if (got.kind !== 'a') return false; await applyAnswer(pc, got.sdp); return true; });
+});
+const answerTo = async (got) => {
+  if (got.kind !== 'o') return false;
+  const { pc, channel, sdp } = await manualAnswer(got.sdp);
+  const code = await packCode('a', sdp);
+  showCode(U.answerH, U.answerP, code, code);
+  manualPeer(pc, channel);
+  return true;
+};
+$('#sf-m-have').addEventListener('click', () => readCode(U.pasteOffer, answerTo));
+
+/* The camera, only after a click: BarcodeDetector where the browser has it, jsQR on frames elsewhere. */
+async function startScan() {
+  if (scanning) return stopScan();
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false }); } catch { M.error.textContent = U.cameraFail; M.error.hidden = false; return; }
+  M.video.srcObject = stream;
+  M.video.hidden = false;
+  await M.video.play().catch(() => {});
+  $('#sf-m-scan span').textContent = U.stopScan;
+  let detector = null;
+  try { if ('BarcodeDetector' in window && (await BarcodeDetector.getSupportedFormats()).includes('qr_code')) detector = new BarcodeDetector({ formats: ['qr_code'] }); } catch { detector = null; }
+  const jsQR = detector ? null : (await import('./vendor/jsqr.js')).jsQR;
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  scanning = { stream };
+  const look = async () => {
+    if (!scanning) return;
+    try {
+      let text = null;
+      if (detector) text = (await detector.detect(M.video))[0]?.rawValue;
+      else if (M.video.videoWidth) {
+        const scale = Math.min(1, 720 / M.video.videoWidth);
+        canvas.width = M.video.videoWidth * scale; canvas.height = M.video.videoHeight * scale;
+        ctx.drawImage(M.video, 0, 0, canvas.width, canvas.height);
+        text = jsQR(ctx.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height, { inversionAttempts: 'dontInvert' })?.data;
+      }
+      if (text) { M.input.value = text; await tryCode(text); if (!scanning) return; }
+    } catch { /* a frame that could not be read */ }
+    setTimeout(look, 200);
+  };
+  look();
+}
+function stopScan() {
+  if (!scanning) return;
+  for (const t of scanning.stream.getTracks()) t.stop();
+  scanning = null;
+  M.video.hidden = true;
+  M.video.srcObject = null;
+  $('#sf-m-scan span').textContent = U.scan;
+}
+$('#sf-m-scan').addEventListener('click', startScan);
+
+/* ---------- start ---------- */
+
+const hash = new URLSearchParams(location.hash.slice(1));
+if (KEY_RE.test(hash.get('k') || '')) startGuest(hash.get('k'));
+else if (hash.get('c')) {
+  show('manual');
+  unpackCode(hash.get('c')).then((got) => { if (got) answerTo(got); else { readCode(U.pasteOffer, answerTo); M.error.textContent = U.badCode; M.error.hidden = false; } });
+}

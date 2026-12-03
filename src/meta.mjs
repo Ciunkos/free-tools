@@ -90,6 +90,19 @@ export const TOOLS = {
     category: 'DeveloperApplication',
     /* Images a document links to (any https site) show in the preview. The editor's worker, fonts and styles are its own files. */
     csp: { 'img-src': ['https:'] }
+  },
+  'send-files': {
+    status: 'live',
+    layout: 'drop',
+    slug: { en: 'send-files', pl: 'przeslij-pliki' },
+    name: { en: 'Send files', pl: 'Prześlij pliki' },
+    pain: { en: 'Files and whole folders straight from one device to another with a link or QR code. Phone to computer, no upload, no size limit.', pl: 'Pliki i całe foldery prosto z jednego urządzenia na drugie przez link albo kod QR. Z telefonu na komputer, bez wysyłania na serwer i bez limitu.' },
+    color: '#4f46e5',
+    icon: { bg: '#4f46e5', d: "<path d='M21 3 2.5 10.2l7.3 3.1L13 21z'/><path d='M21 3 9.8 13.3'/>" },
+    category: 'UtilitiesApplication',
+    /* The camera reads a connection code in the no-server mode, only after a click. Everything else is the base policy:
+       the room's WebSocket and relay are same-origin ('self'), previews are data: and blob: images. */
+    permissions: { camera: '(self)' }
   }
 };
 
@@ -111,7 +124,7 @@ export const pairPath = (p, lang) => sciezka('converter', lang) + '/' + slugOf(p
 /** Every routed HTML page: hub, live tools and the converter's x-to-y pages, both languages. */
 export const STRONY = [
   { id: 'hub', path: { en: HUB.en, pl: HUB.pl } },
-  ...LIVE.map((id) => ({ id, path: { en: sciezka(id, 'en'), pl: sciezka(id, 'pl') }, csp: TOOLS[id].csp })),
+  ...LIVE.map((id) => ({ id, path: { en: sciezka(id, 'en'), pl: sciezka(id, 'pl') }, csp: TOOLS[id].csp, permissions: TOOLS[id].permissions })),
   ...PAIRS.map((p) => ({ id: 'converter', pair: p.id, path: { en: pairPath(p, 'en'), pl: pairPath(p, 'pl') }, csp: TOOLS.converter.csp }))
 ];
 

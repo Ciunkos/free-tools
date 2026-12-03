@@ -22,3 +22,21 @@ not_found_handling = "none"
 [observability]
 enabled = true
 head_sampling_rate = 1
+
+# send-files: one room per transfer link, holding the WebSockets two browsers use to find each other (a few KB each,
+# hibernating, no storage, no alarms: inside the plan's included Durable Object amounts). Files never pass through it.
+[[durable_objects.bindings]]
+name = "TRANSFER_ROOM"
+class_name = "TransferRoom"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["TransferRoom"]
+
+# hamulec's budget gate: send-files' TURN relay credentials reserve kind 'turn' before minting (hamulec/src/registry.mjs).
+# Secrets (wrangler secret put): TURN_KEY_ID, TURN_KEY_TOKEN, a Cloudflare Realtime TURN key used only by free-tools.
+# Without them the relay is off and transfers stay direct-only.
+[[services]]
+binding = "CLOUD_BUDGET"
+service = "hamulec"
+entrypoint = "Budget"
