@@ -1,15 +1,17 @@
 /* Free tools: a Cloudflare Worker on ciunkos.com paths /free-tools* (EN) and /darmowe-narzedzia* (PL).
    Pages from public/<path>.html; every other file sits flat under /free-tools/ (app.css, icons/, img/, video/,
    <tool>/<file>, sitemap.xml, llms.txt), served from public/free-tools/. Every tool runs in the browser and nothing the user does leaves it
-   (except anonymous analytics without any tool input). The one API beyond /free-tools/health is send-files' room
-   (edge/transfer-*.mjs): a WebSocket that passes a few kilobytes of connection details between two browsers, and
-   relay credentials behind the hamulec budget gate. Files never pass through it. Pattern: ~/business-tools/_worker.js. */
+   (except anonymous analytics without any tool input). The one API beyond /free-tools/health is send-files' (edge/):
+   its room, a WebSocket that passes a few kilobytes of connection details between two browsers, relay credentials
+   behind the hamulec budget gate, and the Nearby lobby, where pages on one network see each other's made-up names and
+   pass invitations. Files never pass through any of it. Pattern: ~/business-tools/_worker.js. */
 import { STRONY, APEX, ASSETY, HEALTH, HUB, LANGS, innyLang } from './src/meta.mjs';
 import { WERSJA, ROZMIARY } from './src/wersja.mjs';
 import { POSTHOG_SDK } from './src/shared/posthog-sdk.mjs'; // copy from ciunkos.com/src/utils (check-posthog-copies.mjs)
-import { TRANSFER_PATH, transferRequest } from './edge/transfer-door.mjs';
+import { TRANSFER_PATH, transferRequest, NEARBY_PATH, nearbyRequest } from './edge/transfer-door.mjs';
 import { cloudBudget } from './cloud-budget.mjs'; // copy of hamulec/client.mjs (hamulec's check-deploy.mjs compares them)
 export { TransferRoom } from './edge/transfer-room.mjs';
+export { NearbyLobby } from './edge/nearby-lobby.mjs';
 
 const OGONKI = /(?:[)\]}>.,;:!?'"„”»…]|%29|%5D|%7D|%3E|%2E|%2C|%3B|%3A|%21|%3F|%27|%22)+\/?$/i;
 
@@ -120,6 +122,7 @@ const app = {
 
     const room = p.match(TRANSFER_PATH);
     if (room) return transferRequest(request, env, room[1], room[2]);
+    if (NEARBY_PATH.test(p)) return nearbyRequest(request, env);
 
     for (const s of STRONY) for (const lang of LANGS) {
       if (p !== '/' + s.path[lang]) continue;

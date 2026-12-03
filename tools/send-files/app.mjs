@@ -12,6 +12,7 @@ import { fromInput, fromDrop, fromPaste, withoutClutter, titleOf, thumbnails } f
 import { can, pickFolder, folderSink, pickZipFile, zipSink, memorySink, downloadAll } from './save.mjs';
 import { packCode, unpackCode } from './codes.mjs';
 import { fileIcon, folderIcon, GLYPH } from './icons.mjs';
+import { nearbyLine } from './nearby.mjs';
 
 const U = strings();
 const lang = U.lang === 'pl' ? 'pl' : 'en';
@@ -86,6 +87,7 @@ function show(state) {
   els.session.hidden = state !== 'session';
   els.manual.hidden = state !== 'manual';
   if (state !== 'home') els.sf.scrollIntoView({ block: 'start' });
+  renderNearby();
 }
 
 /* ---------- QR codes ---------- */
@@ -104,6 +106,7 @@ async function startHost(mode) {
   S.role = 'host';
   S.hostMode = mode;
   const key = randomId();
+  S.key = key;
   S.d = await derive(key);
   const url = base + '#k=' + key;
   els.url.value = url;
@@ -116,6 +119,8 @@ async function startHost(mode) {
   openLine(true);
   track('xfer_session', { role: 'host', mode });
   render();
+  renderNearby();
+  if (NEAR.target && mode === 'send') { invite(NEAR.target); NEAR.target = null; }
 }
 
 async function startGuest(key) {
@@ -956,8 +961,139 @@ function stopScan() {
 }
 $('#sf-m-scan').addEventListener('click', startScan);
 
+/* ---------- nearby: pages open on the same network (nearby.mjs), AirDrop-like ---------- */
+
+const N = {
+  box: $('#sf-nearby'), list: $('#sf-near-list'), empty: $('#sf-near-empty'), sub: $('#sf-near-sub'), me: $('.sf-near-me'),
+  name: $('#sf-name'), visible: $('#sf-visible'), card: $('#sf-invite'), cardH: $('#sf-invite-h'), cardP: $('#sf-invite-p'), cardIcon: $('#sf-invite-icon')
+};
+const store = {
+  get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
+  set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } }
+};
+/** A made-up name ("Blue Fox"), the same on this device every time, in the page's language. */
+function madeUpName() {
+  let pick = store.get('sf-name-pick') || '';
+  if (!/^\d+,\d+$/.test(pick)) { pick = Math.floor(Math.random() * 1e6) + ',' + Math.floor(Math.random() * 1e6); store.set('sf-name-pick', pick); }
+  const [a, n] = pick.split(',').map(Number);
+  return U.nameAdj[a % U.nameAdj.length] + ' ' + U.nameNoun[n % U.nameNoun.length];
+}
+const myName = () => (store.get('sf-name') || '').trim().slice(0, 40) || madeUpName();
+const NEAR = { id: randomId(16), line: null, state: 'idle', peers: [], asked: new Map(), target: null, invite: null, timer: 0 };
+
+function startNearby() {
+  if (!('WebSocket' in window)) return;
+  N.name.value = myName();
+  N.visible.checked = store.get('sf-visible') !== '0';
+  $('#sf-near-me-icon').innerHTML = GLYPH[ME.kind] || GLYPH.computer;
+  NEAR.line = nearbyLine({
+    me: () => ({ id: NEAR.id, name: myName(), device: ME.label, kind: ME.kind, visible: N.visible.checked }),
+    on: {
+      peers: (list) => {
+        NEAR.peers = list;
+        if (NEAR.invite && !list.some((p) => p.id === NEAR.invite.from.id)) hideInvite();
+        renderNearby();
+      },
+      state: (state) => { NEAR.state = state; renderNearby(); },
+      message: onNearby
+    }
+  });
+  renderNearby();
+}
+
+/** On the home screen: everyone here. While sending: under the link, once someone is nearby. Elsewhere: not shown. */
+function renderNearby() {
+  if (!NEAR.line) return;
+  const home = els.sf.dataset.state === 'home';
+  const sending = els.sf.dataset.state === 'session' && S.role === 'host' && S.hostMode === 'send' && S.offer;
+  const shown = home || (sending && NEAR.peers.length > 0);
+  N.box.hidden = !shown;
+  if (!shown) return;
+  const where = home ? els.home.querySelector('.sf-alt') : $('.sf-connect-side');
+  if (home ? N.box.nextElementSibling !== where : N.box.parentElement !== where) home ? where.before(N.box) : where.append(N.box);
+  N.box.classList.toggle('is-inline', !home);
+  N.sub.textContent = home ? U.nearbyTap : U.nearbyTapSession;
+  N.me.hidden = !home;
+  N.list.replaceChildren(...NEAR.peers.map((peer) => {
+    const asked = NEAR.asked.get(peer.id);
+    const b = h('button', { type: 'button', class: 'sf-near-dev', 'data-state': asked || null, onclick: () => tapNearby(peer) });
+    b.insertAdjacentHTML('afterbegin', `<span class="sf-near-icon">${GLYPH[peer.kind] || GLYPH.computer}</span>`);
+    b.append(h('span', { class: 'sf-near-n', text: peer.name }), h('span', { class: 'sf-near-d', text: asked === 'waiting' ? U.invited + '…' : peer.device }));
+    return h('li', {}, b);
+  }));
+  const note = NEAR.state === 'crowded' ? U.nearbyCrowded : NEAR.state === 'off' ? U.nearbyOff : NEAR.peers.length ? '' : U.nearbyEmpty;
+  N.empty.textContent = note;
+  N.empty.hidden = !note;
+}
+
+function tapNearby(peer) {
+  if (S.role === 'host' && S.hostMode === 'send' && S.offer) { invite(peer); return; }
+  if (S.role) return;
+  // Nothing picked yet: pick, and the invitation goes out as soon as there is a link (startHost).
+  NEAR.target = peer;
+  $('#sf-files').click();
+}
+$('#sf-files').addEventListener('cancel', () => { NEAR.target = null; });
+
+function invite(peer) {
+  const m = S.offer.manifest;
+  const sent = NEAR.line?.to(peer.id, { t: 'invite', key: S.key, title: String(m.name).slice(0, 120), files: m.entries.length, size: m.total });
+  if (!sent) { toast(U.nearbyOff); return; }
+  NEAR.asked.set(peer.id, 'waiting');
+  track('xfer_nearby_invite');
+  renderNearby();
+}
+
+function onNearby(from, data) {
+  if (data.t === 'invite') {
+    NEAR.invite = { from, data };
+    N.cardIcon.innerHTML = GLYPH[from.kind] || GLYPH.computer;
+    N.cardH.textContent = say(U.inviteH, { name: from.name });
+    N.cardP.textContent = [data.title, count(U.files, data.files), size(data.size), say(U.inviteFrom, { device: from.device })].join(' · ');
+    N.card.hidden = false;
+    clearTimeout(NEAR.timer);
+    NEAR.timer = setTimeout(hideInvite, 120_000);
+    $('#sf-invite-yes').focus({ preventScroll: true });
+  } else if (data.t === 'reply') {
+    if (!NEAR.asked.has(from.id)) return;
+    NEAR.asked.set(from.id, data.ok ? 'accepted' : 'declined');
+    if (!data.ok) toast(say(U.inviteDeclined, { name: from.name }));
+    renderNearby();
+  } else if (data.t === 'withdraw' && NEAR.invite?.from.id === from.id) hideInvite();
+}
+
+function hideInvite() { N.card.hidden = true; NEAR.invite = null; clearTimeout(NEAR.timer); }
+
+$('#sf-invite-yes').addEventListener('click', () => {
+  const inv = NEAR.invite;
+  if (!inv) return;
+  hideInvite();
+  NEAR.line?.to(inv.from.id, { t: 'reply', ok: true });
+  track('xfer_nearby_accept');
+  const url = base + '#k=' + inv.data.key;
+  // Busy with another transfer here: the invitation opens beside it.
+  if (S.role) { window.open(url, '_blank', 'noopener'); return; }
+  history.replaceState(null, '', url);
+  startGuest(inv.data.key);
+});
+$('#sf-invite-no').addEventListener('click', () => {
+  const inv = NEAR.invite;
+  hideInvite();
+  if (inv) NEAR.line?.to(inv.from.id, { t: 'reply', ok: false });
+});
+N.name.addEventListener('change', () => {
+  store.set('sf-name', N.name.value.trim().slice(0, 40));
+  N.name.value = myName();
+  NEAR.line?.update(myName(), N.visible.checked);
+});
+N.visible.addEventListener('change', () => {
+  store.set('sf-visible', N.visible.checked ? '1' : '0');
+  NEAR.line?.update(myName(), N.visible.checked);
+});
+
 /* ---------- start ---------- */
 
+startNearby();
 const hash = new URLSearchParams(location.hash.slice(1));
 if (KEY_RE.test(hash.get('k') || '')) startGuest(hash.get('k'));
 else if (hash.get('c')) {

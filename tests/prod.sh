@@ -23,5 +23,7 @@ r=$(st "$B/free-tools/send-files/signal/$R"); [ "${r%% *}" = 426 ] || { echo "FA
 r=$(st "$B/free-tools/send-files/relay/$R"); [ "${r%% *}" = 405 ] || { echo "FAIL: send-files relay GET → $r"; bad=1; }
 r=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' --data '{}' "$B/free-tools/send-files/relay/$R"); [ "$r" = 403 ] || { echo "FAIL: send-files relay without proof → $r"; bad=1; }
 curl -sI "$B/free-tools/send-files" | grep -i "permissions-policy" | grep -q "camera=(self)" || { echo "FAIL: send-files camera policy"; bad=1; }
+r=$(st "$B/free-tools/send-files/nearby"); [ "${r%% *}" = 426 ] || { echo "FAIL: send-files nearby without WebSocket → $r"; bad=1; }
+r=$(curl -s -o /dev/null -w '%{http_code}' -H 'Upgrade: websocket' -H 'Connection: Upgrade' -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' -H 'Origin: https://evil.example' "$B/free-tools/send-files/nearby"); [ "$r" = 403 ] || { echo "FAIL: send-files nearby from another site → $r"; bad=1; }
 curl -sI "$B/free-tools/jwt-decoder" | grep -i "permissions-policy" | grep -q "camera=()" || { echo "FAIL: camera allowed outside send-files"; bad=1; }
 [ $bad = 0 ] && echo "prod: OK ($(echo $PAGES | wc -w | tr -d ' ') pages, 301, health, assets, PostHog)"; exit $bad

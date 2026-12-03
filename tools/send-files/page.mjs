@@ -44,6 +44,15 @@ const C = {
       sending: 'You are sending', addMore: 'Add files', remove: 'Remove', nothing: 'Nothing picked yet.',
       items: { one: '{n} item', other: '{n} items' }, files: { one: '{n} file', other: '{n} files' }, folders: { one: '{n} folder', other: '{n} folders' },
       offerFrom: '{device} wants to send you', accept: 'Accept and save', decline: 'Decline', saveAs: 'Save as',
+      nearbyH: 'Devices nearby', nearbyTap: 'Tap one to send it files.', nearbyTapSession: 'Or send straight to a device nearby:',
+      nearbyEmpty: 'Open this page on another device on the same Wi-Fi and it shows up here.',
+      nearbyCrowded: 'Too many devices on this network to list them. Use the link or the QR code.',
+      nearbyOff: 'Devices nearby cannot be listed right now. Use the link or the QR code.',
+      nearbyName: 'Your name here', nearbyYou: 'You appear as', nearbyVisible: 'Visible to devices on this network',
+      inviteH: '{name} wants to send you files', inviteFrom: '{device} nearby', inviteShow: 'Show the files', inviteDecline: 'Not now',
+      invited: 'Asked', inviteDeclined: '{name} said not now.', inviteGone: '{name} is no longer nearby.',
+      nameAdj: ['Blue', 'Green', 'Golden', 'Silver', 'Red', 'Quiet', 'Swift', 'Clever', 'Happy', 'Brave', 'Wise', 'Bold'],
+      nameNoun: ['Fox', 'Wolf', 'Hedgehog', 'Cat', 'Badger', 'Beaver', 'Eagle', 'Bison', 'Moose', 'Boar', 'Owl', 'Hare'],
       modeFolder: 'Into a folder', modeZip: 'One .zip', modeFiles: 'Separate files', modeFile: 'Download',
       modeFolderHint: 'Pick a folder; the files are written there as they arrive, with their folders.',
       modeZipHint: 'One file, streamed to disk as it arrives.', modeFilesHint: 'Each file on its own, ready to save or share.',
@@ -105,6 +114,8 @@ const C = {
       { q: 'Can someone else open my link?', a: 'Only someone who has the whole link. Its key is 256 random bits, so it cannot be guessed. The sending page shows every device that connects, and the transfer lasts only while that page is open.' },
       { q: 'Does it work on iPhone and Android?', a: 'Yes, in Safari, Chrome and other current browsers. On a phone, received photos and videos can go straight to Photos through the share sheet. Keep the screen on while sending; a locked phone pauses the page.' },
       { q: 'What happens if the connection drops?', a: 'The transfer pauses and picks up where it stopped when the connection is back, as long as both pages stay open.' },
+      { q: 'Can I see the devices around me, like AirDrop?', a: 'Yes, on the same network. Every device with this page open on your Wi-Fi shows up under **Devices nearby**: tap one and it is asked to accept your files. A web page cannot use Bluetooth to find other devices (browsers only let it talk to accessories), so the page finds them by network instead. Not there? Some networks hide devices from each other; the link and QR code always work.' },
+      { q: 'Who can see my device under Devices nearby?', a: 'Only pages open on the same network (the same public address), and only while this page is open. They see a made-up name and the kind of device, nothing else, and you can rename it or switch off **Visible to devices on this network**. Nothing arrives without your tap. For a nearby invitation the link’s key passes through the server once, so for the most private transfers use the QR code or the link, whose key never reaches it.' },
       { q: 'Is it free?', a: 'Yes. No account, no ads, no limits. The files never cost me anything to move, because they never pass through my servers.' },
       { q: 'Which browsers can save into a folder?', a: 'Chrome, Edge, Opera and other Chromium browsers on a computer. Safari and Firefox save a .zip or separate files instead.' }
     ]
@@ -146,6 +157,15 @@ const C = {
       files: { one: '{n} plik', few: '{n} pliki', many: '{n} plików', other: '{n} pliku' },
       folders: { one: '{n} folder', few: '{n} foldery', many: '{n} folderów', other: '{n} folderu' },
       offerFrom: '{device} chce Ci wysłać', accept: 'Akceptuj i zapisz', decline: 'Odrzuć', saveAs: 'Zapisz jako',
+      nearbyH: 'Urządzenia w pobliżu', nearbyTap: 'Stuknij jedno, żeby wysłać mu pliki.', nearbyTapSession: 'Albo wyślij prosto na urządzenie w pobliżu:',
+      nearbyEmpty: 'Otwórz tę stronę na innym urządzeniu w tym samym Wi-Fi, a pojawi się tutaj.',
+      nearbyCrowded: 'W tej sieci jest za dużo urządzeń, żeby je pokazać. Użyj linku albo kodu QR.',
+      nearbyOff: 'Nie da się teraz pokazać urządzeń w pobliżu. Użyj linku albo kodu QR.',
+      nearbyName: 'Twoja nazwa tutaj', nearbyYou: 'Twoja nazwa:', nearbyVisible: 'Widoczne dla urządzeń w tej sieci',
+      inviteH: '{name} chce Ci wysłać pliki', inviteFrom: '{device} w pobliżu', inviteShow: 'Pokaż pliki', inviteDecline: 'Nie teraz',
+      invited: 'Zapytano', inviteDeclined: '{name}: nie teraz.', inviteGone: '{name} nie ma już w pobliżu.',
+      nameAdj: ['Niebieski', 'Zielony', 'Złoty', 'Srebrny', 'Rudy', 'Cichy', 'Szybki', 'Bystry', 'Wesoły', 'Śmiały', 'Mądry', 'Dzielny'],
+      nameNoun: ['Lis', 'Wilk', 'Jeż', 'Kot', 'Borsuk', 'Bóbr', 'Orzeł', 'Żubr', 'Łoś', 'Dzik', 'Puchacz', 'Zając'],
       modeFolder: 'Do folderu', modeZip: 'Jeden .zip', modeFiles: 'Osobne pliki', modeFile: 'Pobierz',
       modeFolderHint: 'Wybierz folder; pliki zapisują się w nim na bieżąco, razem z podfolderami.',
       modeZipHint: 'Jeden plik, zapisywany na dysk na bieżąco.', modeFilesHint: 'Każdy plik osobno, gotowy do zapisania albo udostępnienia.',
@@ -207,6 +227,8 @@ const C = {
       { q: 'Czy ktoś inny może otworzyć mój link?', a: 'Tylko ktoś, kto ma cały link. Jego klucz to 256 losowych bitów, więc nie da się go zgadnąć. Strona wysyłająca pokazuje każde urządzenie, które się połączy, a przesyłanie trwa tylko, dopóki ta strona jest otwarta.' },
       { q: 'Czy działa na iPhonie i Androidzie?', a: 'Tak, w Safari, Chrome i innych aktualnych przeglądarkach. Na telefonie odebrane zdjęcia i filmy trafią prosto do Zdjęć przez arkusz udostępniania. Nie wygaszaj ekranu podczas wysyłania; zablokowany telefon wstrzymuje stronę.' },
       { q: 'Co się stanie, gdy połączenie się zerwie?', a: 'Przesyłanie się zatrzyma i ruszy od miejsca, w którym przerwało, gdy połączenie wróci, o ile obie strony są otwarte.' },
+      { q: 'Czy widzę urządzenia wokół mnie, jak w AirDrop?', a: 'Tak, w tej samej sieci. Każde urządzenie z otwartą tą stroną w Twoim Wi-Fi pojawia się w **Urządzenia w pobliżu**: stuknij je, a dostanie prośbę o przyjęcie plików. Strona internetowa nie może szukać innych urządzeń przez Bluetooth (przeglądarki pozwalają jej rozmawiać tylko z akcesoriami), więc szuka ich po sieci. Nie ma go na liście? Niektóre sieci ukrywają urządzenia przed sobą; link i kod QR działają zawsze.' },
+      { q: 'Kto widzi moje urządzenie w Urządzeniach w pobliżu?', a: 'Tylko strony otwarte w tej samej sieci (pod tym samym publicznym adresem) i tylko wtedy, gdy ta strona jest otwarta. Widzą wymyśloną nazwę i rodzaj urządzenia, nic więcej. Nazwę możesz zmienić albo wyłączyć **Widoczne dla urządzeń w tej sieci**. Nic nie przyjdzie bez Twojego stuknięcia. Przy zaproszeniu w pobliżu klucz linku raz przechodzi przez serwer, więc przy najbardziej prywatnych plikach użyj kodu QR albo linku, których klucz nigdy do niego nie trafia.' },
       { q: 'Czy to jest darmowe?', a: 'Tak. Bez konta, bez reklam, bez limitów. Przesyłanie plików nic mnie nie kosztuje, bo nie przechodzą przez moje serwery.' },
       { q: 'Które przeglądarki zapisują do folderu?', a: 'Chrome, Edge, Opera i inne przeglądarki oparte na Chromium na komputerze. Safari i Firefox zapisują zamiast tego .zip albo osobne pliki.' }
     ]
@@ -218,6 +240,11 @@ function surface(lang, T, U, paths) {
   const inny = innyLang(lang);
   return `${i18nScript({ lang, ...U })}
 <section class="drop sf" id="sf" data-state="home" data-drop-text="${esc(U.dropHere)}" aria-labelledby="drop-h">
+  <div class="sf-invite" id="sf-invite" role="alertdialog" aria-labelledby="sf-invite-h" aria-describedby="sf-invite-p" hidden>
+    <div class="sf-invite-icon" id="sf-invite-icon" aria-hidden="true"></div>
+    <div class="sf-invite-body"><p class="sf-invite-h" id="sf-invite-h"></p><p class="sf-invite-p" id="sf-invite-p"></p></div>
+    <div class="sf-invite-actions"><button type="button" class="btn btn-sm sf-btn-quiet" id="sf-invite-no">${esc(U.inviteDecline)}</button><button type="button" class="btn btn-sm btn-primary" id="sf-invite-yes">${esc(U.inviteShow)}</button></div>
+  </div>
   <div class="drop-top"><a href="/${HUB[lang]}" class="drop-crumb">ciunkos.com<span aria-hidden="true"> / </span>${esc(HUB_NAME[lang])}</a><a class="drop-lang" href="/${paths[inny]}" hreflang="${inny}" lang="${inny}" data-track="lang_switched" data-to="${inny}">${inny === 'pl' ? 'Polski' : 'English'}</a></div>
   <div class="drop-center sf-center">
     <h1 class="drop-h" id="drop-h">${esc(T.h1)}</h1>
@@ -228,6 +255,15 @@ function surface(lang, T, U, paths) {
         <label class="drop-btn drop-btn-alt sf-folder-btn" for="sf-folder">${GLYPH.folder}<span>${esc(U.chooseFolder)}</span></label><input type="file" id="sf-folder" class="sr" webkitdirectory aria-label="${esc(U.chooseFolder)}">
       </div>
       <p class="drop-hint sf-hint">${esc(U.hint)}</p>
+      <div class="sf-nearby" id="sf-nearby" hidden>
+        <h2 class="sf-near-h"><span id="sf-near-h">${esc(U.nearbyH)}</span> <span class="sf-near-sub" id="sf-near-sub">${esc(U.nearbyTap)}</span></h2>
+        <ul class="sf-near-list" id="sf-near-list" aria-label="${esc(U.nearbyH)}"></ul>
+        <p class="sf-near-empty" id="sf-near-empty">${esc(U.nearbyEmpty)}</p>
+        <div class="sf-near-me">
+          <label class="sf-near-name"><span class="sf-near-icon-me" id="sf-near-me-icon" aria-hidden="true">${GLYPH.computer}</span>${esc(U.nearbyYou)}<input id="sf-name" maxlength="40" spellcheck="false" autocomplete="off" aria-label="${esc(U.nearbyName)}"></label>
+          <label class="check sf-near-vis"><input type="checkbox" id="sf-visible" checked> ${esc(U.nearbyVisible)}</label>
+        </div>
+      </div>
       <div class="sf-alt">
         <button type="button" class="sf-chip" id="sf-receive">${GLYPH.download}<span>${esc(U.receive)}</span></button>
         <button type="button" class="sf-chip" id="sf-manual">${GLYPH.qr}<span>${esc(U.manual)}</span></button>

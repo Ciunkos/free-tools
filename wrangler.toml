@@ -33,6 +33,16 @@ class_name = "TransferRoom"
 tag = "v1"
 new_sqlite_classes = ["TransferRoom"]
 
+# send-files "Nearby": one lobby per network (named by SHA-256 of the secret NEARBY_SALT and the address), where pages
+# open on the same Wi-Fi see each other. Hibernating, no storage, no alarms, like the rooms.
+[[durable_objects.bindings]]
+name = "NEARBY_LOBBY"
+class_name = "NearbyLobby"
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["NearbyLobby"]
+
 # hamulec's budget gate: send-files reserves kind 'turn' before minting TURN credentials and before relaying a transfer
 # (hamulec/src/registry.mjs). Secrets TURN_KEY_ID, TURN_KEY_TOKEN: negotium's Cloudflare Realtime TURN key, copied by
 # scripts/turn-secrets-from-negotium.sh. Without them the relay is off and transfers stay direct-only.

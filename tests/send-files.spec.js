@@ -219,3 +219,61 @@ test('through the relay only, a folder arrives byte for byte, after its bytes we
   expect(errors).toEqual([]);
   await close();
 });
+
+/* Nearby: on one machine every page has the same address, so the test's two pages share a lobby (with any other open
+   page: each one is found by its name). */
+async function named(browser, a, b) {
+  const pages = await pair(browser);
+  await pages.a.addInitScript((n) => localStorage.setItem('sf-name', n), a);
+  await pages.b.addInitScript((n) => localStorage.setItem('sf-name', n), b);
+  return pages;
+}
+
+test('Nearby: two pages on one network see each other, an invitation is accepted, and the file arrives', async ({ browser }) => {
+  const f = fixture();
+  const A = 'Alpha ' + Date.now() % 1e5, B = 'Beta ' + Date.now() % 1e5;
+  const { pa, pb, errors, close } = await named(browser, A, B);
+  await pa.goto(URL);
+  await pb.goto(URL);
+  await expect(pa.locator('#sf-nearby')).toBeVisible();
+  await expect(pa.locator('#sf-name')).toHaveValue(A);
+  await expect(pa.locator('.sf-near-dev', { hasText: B })).toBeVisible({ timeout: 15000 });
+  await expect(pb.locator('.sf-near-dev', { hasText: A })).toBeVisible({ timeout: 15000 });
+  await pa.locator('#sf-files').setInputFiles(join(f.dir, 'README.md'));
+  // On the sending screen, devices nearby sit under the link.
+  await pa.locator('#sf-connect .sf-near-dev', { hasText: B }).click();
+  await expect(pa.locator('.sf-near-dev', { hasText: B })).toHaveAttribute('data-state', 'waiting');
+  const card = pb.locator('#sf-invite');
+  await expect(card).toBeVisible({ timeout: 10000 });
+  await expect(card).toContainText(A + ' wants to send you files');
+  await expect(card).toContainText('README.md');
+  await pb.locator('#sf-invite-yes').click();
+  await expect(pa.locator('.sf-near-dev', { hasText: B })).toHaveAttribute('data-state', 'accepted');
+  const incoming = pb.locator('.sf-incoming');
+  await expect(incoming.locator('.sf-title')).toHaveText('README.md', { timeout: 20000 });
+  const download = pb.waitForEvent('download', { timeout: 30000 });
+  await incoming.locator('.sf-accept').click();
+  expect(readFileSync(await (await download).path(), 'utf8')).toBe('# Hello\n');
+  expect(errors).toEqual([]);
+  await close();
+});
+
+test('Nearby: tapping a device first opens the picker; "Not now" reaches the sender; hidden pages are not listed', async ({ browser }) => {
+  const f = fixture();
+  const A = 'Gamma ' + Date.now() % 1e5, B = 'Delta ' + Date.now() % 1e5;
+  const { pa, pb, close } = await named(browser, A, B);
+  await pa.goto(URL);
+  await pb.goto(URL);
+  const bubble = pa.locator('.sf-near-dev', { hasText: B });
+  await expect(bubble).toBeVisible({ timeout: 15000 });
+  const chooser = pa.waitForEvent('filechooser');
+  await bubble.click();
+  await (await chooser).setFiles(join(f.dir, 'src', 'app.js'));
+  await expect(pb.locator('#sf-invite')).toContainText('app.js', { timeout: 10000 });
+  await pb.locator('#sf-invite-no').click();
+  await expect(pb.locator('#sf-invite')).toBeHidden();
+  await expect(pa.locator('.toast, [role="status"]').filter({ hasText: 'said not now' }).first()).toBeVisible({ timeout: 10000 });
+  await pb.locator('#sf-visible').uncheck();
+  await expect(pa.locator('.sf-near-dev', { hasText: B })).toBeHidden({ timeout: 10000 });
+  await close();
+});

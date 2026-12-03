@@ -27,3 +27,13 @@ const url = z.string().check(z.regex(/^(stun|stuns|turn|turns):[^\s]{1,300}$/));
 const server = z.object({ urls: z.union([url, z.array(url).check(z.maxLength(12))]), username: z.optional(z.string().check(z.maxLength(500))), credential: z.optional(z.string().check(z.maxLength(500))) });
 /** Cloudflare Realtime's answer: iceServers as one object or a list (negotium's turn.go takes both). */
 export const RelayAnswer = z.object({ iceServers: z.union([server, z.array(server).check(z.minLength(1), z.maxLength(6))]) });
+
+/** A page's first message in the Nearby lobby: a random id for this page, a made-up name, its kind of device. */
+export const NearbyHello = z.object({
+  t: z.literal('hello'),
+  id: session,
+  name: z.string().check(z.minLength(1), z.maxLength(40)),
+  device: z.string().check(z.maxLength(60)),
+  kind: z.enum(['phone', 'tablet', 'computer']),
+  visible: z.boolean()
+});

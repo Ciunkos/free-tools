@@ -132,3 +132,45 @@ body.dragging .drop::after { opacity: 1; transform: translate(-50%, -50%) scale(
 .sf-debug-box { margin-top: 18px; font-size: 12px }
 .sf-debug-box summary { cursor: pointer; color: var(--muted) }
 .sf-debug { max-height: 320px; overflow: auto; background: var(--soft, #f6f6f8); border-radius: 10px; padding: 10px 12px; font: 11.5px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; word-break: break-all }
+
+/* Nearby: devices with this page open on the same network, as round bubbles (AirDrop-like) */
+.sf-nearby { width: 100%; max-width: 560px; display: flex; flex-direction: column; align-items: center; gap: 10px; margin-top: 4px }
+.sf-nearby.is-inline { max-width: none; align-items: flex-start; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line) }
+.sf-near-h { margin: 0; font: 650 .82rem var(--sans); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 8px; align-items: baseline }
+.sf-near-sub { text-transform: none; letter-spacing: 0; font-weight: 500; font-size: .86rem }
+.is-inline .sf-near-h { justify-content: flex-start }
+.is-inline #sf-near-h { display: none }
+.sf-near-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 14px }
+.is-inline .sf-near-list { justify-content: flex-start }
+.sf-near-list:empty { display: none }
+.sf-near-dev { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 104px; padding: 8px 4px; border: 0; border-radius: 18px; background: none; color: var(--ink); font: inherit; cursor: pointer; transition: background .2s }
+.sf-near-dev:hover { background: color-mix(in srgb, var(--surface) 80%, transparent) }
+.sf-near-dev:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px }
+.sf-near-icon { position: relative; display: grid; place-items: center; width: 60px; height: 60px; border-radius: 50%; background: var(--sf-soft); color: var(--sf); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sf) 25%, transparent); transition: transform .15s var(--ease) }
+.sf-near-icon svg { width: 28px; height: 28px }
+.sf-near-dev:active .sf-near-icon { transform: scale(.94) }
+.sf-near-dev[data-state="waiting"] .sf-near-icon::after { content: ""; position: absolute; inset: -5px; border-radius: 50%; border: 2px solid var(--sf); border-right-color: transparent; animation: sf-spin 1s linear infinite }
+.sf-near-dev[data-state="accepted"] .sf-near-icon { background: var(--sf); color: #fff }
+.sf-near-n { font-weight: 650; font-size: .9rem; line-height: 1.2; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.sf-near-d { color: var(--muted); font-size: .76rem; line-height: 1.2; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.sf-near-empty { margin: 0; color: var(--muted); font-size: .86rem; max-width: 40ch }
+.sf-near-me { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px 16px; font-size: .84rem; color: var(--muted) }
+.sf-near-name { display: inline-flex; align-items: center; gap: 6px }
+.sf-near-name svg { width: 16px; height: 16px }
+.sf-near-name input { width: 15ch; padding: 4px 8px; border: 1px dashed var(--line); border-radius: 8px; background: none; color: var(--ink2); font: 600 .86rem var(--sans) }
+.sf-near-icon-me { display: inline-flex }
+.sf-invite .btn-primary { background: var(--sf); border-color: var(--sf); color: #fff }
+.sf-near-name input:hover, .sf-near-name input:focus { border-style: solid; border-color: var(--muted); background: var(--surface); outline: none }
+.sf-near-name input:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px }
+@keyframes sf-spin { to { transform: rotate(360deg) } }
+
+/* An invitation from a device nearby */
+.sf-invite { position: fixed; z-index: 50; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(520px, calc(100% - 24px)); display: grid; grid-template-columns: auto 1fr; gap: 12px 14px; align-items: center; padding: 16px 18px; border: 1px solid var(--line); border-radius: 20px; background: var(--surface); box-shadow: 0 20px 60px rgba(15, 23, 42, .22); text-align: left; animation: sf-rise .25s var(--ease) }
+.sf-invite[hidden] { display: none }
+.sf-invite-icon { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: var(--sf-soft); color: var(--sf) }
+.sf-invite-icon svg { width: 24px; height: 24px }
+.sf-invite-h { margin: 0; font-weight: 700; color: var(--ink) }
+.sf-invite-p { margin: 2px 0 0; color: var(--ink2); font-size: .9rem; overflow-wrap: anywhere }
+.sf-invite-actions { grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: 8px }
+@keyframes sf-rise { from { opacity: 0; transform: translate(-50%, 12px) } }
+@media (prefers-reduced-motion: reduce) { .sf-invite, .sf-near-dev[data-state="waiting"] .sf-near-icon::after { animation: none } }

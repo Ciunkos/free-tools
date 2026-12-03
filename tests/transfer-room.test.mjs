@@ -143,3 +143,107 @@ test('hello, relay asks and relay answers are checked', () => {
   assert.equal(RelayAnswer.safeParse({ iceServers: { urls: ['turn:turn.cloudflare.com:3478?transport=udp'], username: 'u', credential: 'c' } }).success, true);
   assert.equal(RelayAnswer.safeParse({ iceServers: [{ urls: 'javascript:alert(1)' }] }).success, false);
 });
+
+import { LobbyCore, networkOf, MAX_DEVICES, RATE_LIMIT as LOBBY_RATE, CLOSE as LOBBY } from '../edge/nearby-core.mjs';
+import { NEARBY_PATH, nearbyRequest } from '../edge/transfer-door.mjs';
+import { NearbyHello } from '../edge/transfer-schemas.mjs';
+
+function lobby() {
+  let now = 1_000_000;
+  const list = [];
+  const core = new LobbyCore(() => list.filter((x) => !x.socket.closedWith), { now: () => now });
+  const page = (id, visible = true) => {
+    const socket = { sent: [], closedWith: null, send(t) { this.sent.push(JSON.parse(t)); }, close(code) { this.closedWith = code; } };
+    const entry = { socket, who: { id, name: 'Name ' + id[0], device: 'Mac · Chrome', kind: 'computer', visible } };
+    list.push(entry);
+    const ok = core.join(socket, entry.who);
+    return { socket, entry, ok, say: (m) => { const next = core.message(socket, entry.who, JSON.stringify(m)); if (next) entry.who = next; return next; }, leave: () => { socket.closedWith = 1000; core.closed(entry.who); } };
+  };
+  return { core, page, tick: (ms) => { now += ms; } };
+}
+const ID = (c) => c.repeat(22);
+
+test('a network is an IPv4 address or an IPv6 /64', () => {
+  assert.equal(networkOf('203.0.113.7'), '203.0.113.7');
+  assert.equal(networkOf('2001:db8:aa:bb:1:2:3:4'), '2001:db8:aa:bb::/64');
+  assert.equal(networkOf('2001:0db8:00aa:00bb:ffff::1'), '2001:db8:aa:bb::/64');
+  assert.equal(networkOf('2001:db8::1'), '2001:db8:0:0::/64');
+  assert.equal(networkOf('::ffff:198.51.100.2'), '198.51.100.2');
+  assert.equal(networkOf(''), '');
+  assert.equal(networkOf('nonsense'), '');
+  assert.equal(networkOf('1:2:3'), '');
+});
+
+test('pages in a lobby see the visible others, hear who comes and goes, and hidden pages stay unseen', () => {
+  const l = lobby();
+  const a = l.page(ID('A'));
+  assert.deepEqual(a.socket.sent[0], { t: 'peers', you: ID('A'), peers: [] });
+  const b = l.page(ID('B'));
+  assert.equal(b.socket.sent[0].peers[0].id, ID('A'));
+  assert.equal(b.socket.sent[0].peers[0].sent, undefined); // only id, name, device, kind
+  assert.deepEqual(a.socket.sent.at(-1), { t: 'joined', peer: { id: ID('B'), name: 'Name B', device: 'Mac · Chrome', kind: 'computer' } });
+  const c = l.page(ID('C'), false);
+  assert.equal(c.socket.sent[0].peers.length, 2);
+  assert.notEqual(a.socket.sent.at(-1).peer?.id, ID('C'));
+  b.say({ t: 'update', visible: false });
+  assert.deepEqual(a.socket.sent.at(-1), { t: 'left', id: ID('B') });
+  c.say({ t: 'update', name: '  New  ', visible: true });
+  assert.equal(a.socket.sent.at(-1).peer.name, 'New');
+  a.leave();
+  assert.deepEqual(c.socket.sent.at(-1), { t: 'left', id: ID('A') });
+});
+
+test('a message goes to the one page named, with who sent it, and pages are rate limited', () => {
+  const l = lobby();
+  const a = l.page(ID('A')), b = l.page(ID('B')), c = l.page(ID('C'));
+  a.say({ t: 'to', to: ID('B'), data: { t: 'invite', key: 'k' } });
+  assert.deepEqual(b.socket.sent.at(-1), { t: 'from', from: { id: ID('A'), name: 'Name A', device: 'Mac · Chrome', kind: 'computer' }, data: { t: 'invite', key: 'k' } });
+  assert.equal(c.socket.sent.some((m) => m.t === 'from'), false);
+  const before = b.socket.sent.length;
+  for (let i = 0; i < LOBBY_RATE + 5; i++) a.say({ t: 'to', to: ID('B'), data: { i } });
+  assert.equal(b.socket.sent.length - before, LOBBY_RATE - 1);
+  l.tick(61_000);
+  a.say({ t: 'to', to: ID('B'), data: { again: true } });
+  assert.deepEqual(b.socket.sent.at(-1).data, { again: true });
+  a.say({ t: 'to', to: ID('Z'), data: { lost: true } }); // nobody: nothing happens
+  a.say('x'.repeat(5000));
+});
+
+test('a crowded lobby (a shared address, not a home) takes no more, and a page on a new line replaces its old one', () => {
+  const l = lobby();
+  const pages = Array.from({ length: MAX_DEVICES }, (_, i) => l.page(String(i).padStart(22, 'p')));
+  assert.equal(pages.every((p) => p.ok), true);
+  const extra = l.page(ID('X'));
+  assert.equal(extra.ok, false);
+  assert.equal(extra.socket.closedWith, LOBBY.crowded);
+  const again = l.page(String(0).padStart(22, 'p'));
+  assert.equal(pages[0].socket.closedWith, LOBBY.replaced);
+  assert.equal(again.ok, true);
+});
+
+test('the lobby door takes a same-site WebSocket only, and names the lobby from the salted network', async () => {
+  assert.equal(NEARBY_PATH.test('/free-tools/send-files/nearby'), true);
+  const asked = [];
+  const env = { NEARBY_SALT: 'salt', NEARBY_LOBBY: { getByName: (name) => ({ fetch: () => (asked.push(name), new Response('ok')) }) } };
+  const ws = (origin, ip = '203.0.113.7') => new Request('https://ciunkos.com/free-tools/send-files/nearby', { headers: { Upgrade: 'websocket', Origin: origin, 'CF-Connecting-IP': ip } });
+  assert.equal((await nearbyRequest(new Request('https://ciunkos.com/free-tools/send-files/nearby'), env)).status, 426);
+  assert.equal((await nearbyRequest(ws('https://evil.example'), env)).status, 403);
+  assert.equal((await nearbyRequest(ws(''), env)).status, 403);
+  assert.equal((await nearbyRequest(ws('https://ciunkos.com'), { ...env, NEARBY_SALT: '' })).status, 503);
+  await nearbyRequest(ws('https://ciunkos.com'), env);
+  await nearbyRequest(ws('https://ciunkos.com', '203.0.113.7'), env);
+  await nearbyRequest(ws('https://ciunkos.com', '203.0.113.8'), env);
+  assert.equal(asked[0], asked[1]);
+  assert.notEqual(asked[0], asked[2]);
+  assert.match(asked[0], /^[A-Za-z0-9_-]{43}$/);
+  assert.equal(asked[0].includes('203'), false);
+});
+
+test('a Nearby hello is checked', () => {
+  const ok = { t: 'hello', id: ID('A'), name: 'Blue Fox', device: 'iPhone · Safari', kind: 'phone', visible: true };
+  assert.equal(NearbyHello.safeParse(ok).success, true);
+  assert.equal(NearbyHello.safeParse({ ...ok, kind: 'fridge' }).success, false);
+  assert.equal(NearbyHello.safeParse({ ...ok, name: '' }).success, false);
+  assert.equal(NearbyHello.safeParse({ ...ok, name: 'x'.repeat(41) }).success, false);
+  assert.equal(NearbyHello.safeParse({ ...ok, id: 'short' }).success, false);
+});
