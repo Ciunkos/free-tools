@@ -42,6 +42,8 @@ export class Outbox {
   constructor(offer, hooks = {}) {
     this.manifest = offer.manifest;
     this.files = offer.files;
+    /** The manifest as messages (protocol.packManifest), when the offer brings them packed. */
+    this.parts = offer.parts || null;
     this.thumbs = offer.thumbs || [];
     this.hooks = hooks;
     this.state = 'offered';
@@ -55,7 +57,7 @@ export class Outbox {
 
   /** Tells the other side about the files. Again after a reconnection, so it can resume. */
   announce(w) {
-    for (const m of manifestParts(this.manifest)) w.json(m);
+    for (const m of this.parts || manifestParts(this.manifest)) w.json(m);
     for (const t of this.thumbs) w.json({ t: 'thumb', id: this.manifest.id, entry: t.entry, data: t.data });
   }
 

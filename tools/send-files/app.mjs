@@ -7,7 +7,7 @@ import { roomLine } from './signal.mjs';
 import { PeerLink, STUN, manualOffer, manualAnswer, applyAnswer, pathOf } from './peer.mjs';
 import { pauseBefore, throughRelayOnly, shouldStartOver, MAX_TRIES } from './retry.mjs';
 import { wire, Outbox, Inbox } from './transfer.mjs';
-import { readControl, decodeFrame, RelayServers, buildManifest, manifestCollector, toRanges, fileKind, extOf, formatBytes, describeDevice, countBucket, sizeBucket, VERSION } from './protocol.mjs';
+import { readControl, decodeFrame, RelayServers, buildManifest, manifestCollector, manifestParts, packManifest, toRanges, fileKind, extOf, formatBytes, describeDevice, countBucket, sizeBucket, VERSION } from './protocol.mjs';
 import { fromInput, fromDrop, fromPaste, withoutClutter, titleOf, thumbnails } from './pick.mjs';
 import { can, pickFolder, folderSink, pickZipFile, zipSink, memorySink, downloadAll } from './save.mjs';
 import { packCode, unpackCode } from './codes.mjs';
@@ -344,8 +344,16 @@ function onMessage(p, data) {
   const inc = 'id' in m ? p.ins.get(m.id) : null;
   switch (m.t) {
     case 'hello': p.device = m.device || p.device; p.kind = m.kind; p.mode = m.mode; break;
-    case 'manifest': { const man = p.collector.add(m); if (man) incoming(p, man); break; }
-    case 'thumb': if (inc) inc.thumbs.set(m.entry, m.data); break;
+    case 'manifest': {
+      const whole = p.collector.add(m);
+      if (whole) whole.then((man) => { if (man) incoming(p, man); else p.badList = true; render(); });
+      break;
+    }
+    case 'thumb':
+      // A thumbnail can arrive while its list is still being unpacked: it waits for the card.
+      if (inc) inc.thumbs.set(m.entry, m.data);
+      else { p.early ??= new Map(); if (!p.early.has(m.id)) p.early.set(m.id, new Map()); if (p.early.get(m.id).size < 24) p.early.get(m.id).set(m.entry, m.data); }
+      break;
     case 'accept': if (out) startSending(p, out, m); break;
     case 'ack': out?.box.ack(m.bytes); return;
     case 'done': inc?.inbox?.done(p.w); return;
@@ -369,12 +377,17 @@ function setOffer(picked) {
   if (!list.length) { toast(U.nothing); return; }
   const manifest = buildManifest(list, randomId(16), titleOf(list) || count(U.files, list.length));
   const old = S.offer;
-  S.offer = { manifest, files: list.map((x) => x.file), thumbs: [], picked: list };
+  S.offer = { manifest, files: list.map((x) => x.file), thumbs: [], picked: list, parts: null };
   for (const p of S.peers.values()) {
     const o = old && p.outs.get(old.manifest.id);
     if (o && o.box.state === 'offered') { p.w?.json({ t: 'withdraw', id: old.manifest.id }); p.outs.delete(old.manifest.id); }
-    if (p.open) offerTo(p);
   }
+  // Offered once the list is packed (deflated: a big folder's list is ten times smaller); as it is where that fails.
+  packManifest(manifest).catch(() => manifestParts(manifest)).then((parts) => {
+    if (S.offer?.manifest.id !== manifest.id) return;
+    S.offer.parts = parts;
+    for (const p of S.peers.values()) if (p.open) offerTo(p);
+  });
   track('xfer_picked', { files: countBucket(list.length), size: sizeBucket(manifest.total) });
   thumbnails(list).then((thumbs) => {
     if (S.offer?.manifest.id !== manifest.id) return;
@@ -391,7 +404,7 @@ function setOffer(picked) {
 }
 
 function offerTo(p) {
-  if (!S.offer || !p.open || p.outs.has(S.offer.manifest.id)) return;
+  if (!S.offer?.parts || !p.open || p.outs.has(S.offer.manifest.id)) return;
   const box = new Outbox(S.offer, { onProgress: schedule, onState: (state) => { if (state === 'failed') track('xfer_failed', { side: 'sender', why: 'read' }); render(); } });
   box.thumbs = S.offer.thumbs;
   p.outs.set(S.offer.manifest.id, { box, peer: p, samples: [] });
@@ -426,7 +439,9 @@ function incoming(p, man) {
   if (inc) return;
   const files = man.entries.length;
   const mode = files === 1 ? 'files' : can.folder() && !touch ? 'folder' : touch && files <= 50 ? 'files' : 'zip';
-  p.ins.set(man.id, { manifest: man, thumbs: new Map(), inbox: null, skip: new Set(), mode, samples: [] });
+  p.ins.set(man.id, { manifest: man, thumbs: p.early?.get(man.id) || new Map(), inbox: null, skip: new Set(), mode, samples: [] });
+  p.early?.delete(man.id);
+  p.badList = false;
 }
 
 const zipName = (man) => (man.name || 'files').replace(/\.[a-z0-9]{1,6}$/i, '') + '.zip';
@@ -689,11 +704,32 @@ function withdraw() {
 
 function renderIn() {
   const cards = [];
-  for (const p of S.peers.values()) for (const inc of p.ins.values()) {
-    if (inc.withdrawn && !inc.inbox) continue;
-    cards.push(incomingCard(p, inc));
+  for (const p of S.peers.values()) {
+    for (const inc of p.ins.values()) {
+      if (inc.withdrawn && !inc.inbox) continue;
+      cards.push(incomingCard(p, inc));
+    }
+    const coming = listComing(p);
+    if (coming) cards.push(coming);
   }
   els.in.replaceChildren(...cards);
+}
+
+/** Before the preview: the list of files on its way (a big folder's takes a moment through a relay), or unreadable. */
+function listComing(p) {
+  if (!p.open || p.left) return null;
+  const device = p.device || '…';
+  if (p.badList) return h('div', { class: 'sf-card sf-incoming-wait' }, h('p', { class: 'sf-note sf-note-error', text: say(U.listBad, { device }) }));
+  const progress = p.collector.progress();
+  const expected = p.mode === 'send' && S.role === 'guest' && !p.ins.size;
+  if (!progress && !expected) return null;
+  const pct = progress ? Math.floor((progress.got / progress.parts) * 100) : 0;
+  const fill = h('span');
+  fill.style.width = pct + '%';
+  return h('div', { class: 'sf-card sf-incoming-wait', 'aria-busy': 'true' },
+    h('p', { class: 'sf-kicker', text: U.offerFrom.replace('{device}', device) }),
+    h('p', { class: 'sf-wait-h', text: U.listComing + (progress ? ' ' + pct + '%' : '') }),
+    h('div', { class: 'sf-bar', role: 'progressbar', 'aria-label': U.listComing, 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(pct) }, fill));
 }
 
 function incomingCard(p, inc) {
@@ -788,7 +824,10 @@ function renderPickbar() {
   const live = [...S.peers.values()].filter((p) => p.open);
   const offerBusy = S.offer && live.some((p) => { const o = p.outs.get(S.offer.manifest.id); return !o || ['offered', 'sending', 'paused', 'sent'].includes(o.box.state); });
   const receivingHost = S.role === 'host' && S.hostMode === 'receive' && ![...S.peers.values()].some((p) => [...p.ins.values()].some((i) => i.inbox?.state === 'saved'));
-  const show = live.length > 0 && !offerBusy && !receivingHost;
+  // Something on its way here (a list, a preview, a transfer): the choice to send waits until it is done.
+  const pending = (i) => !i.declined && !i.withdrawn && !(i.inbox && ['saved', 'failed', 'canceled'].includes(i.inbox.state));
+  const incomingBusy = live.some((p) => [...p.ins.values()].some(pending) || (p.collector.progress() && !p.badList) || (S.role === 'guest' && p.mode === 'send' && !p.ins.size && !p.badList));
+  const show = live.length > 0 && !offerBusy && !receivingHost && !incomingBusy;
   els.pickbar.hidden = !show;
   if (show) {
     const finished = S.offer || [...S.peers.values()].some((p) => p.ins.size);

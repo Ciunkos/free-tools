@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  encodeFrame, decodeFrame, CHUNK, HEADER, safePath, uniquePaths, CLUTTER, buildManifest, checkManifest, manifestParts, manifestCollector,
+  encodeFrame, decodeFrame, CHUNK, HEADER, safePath, uniquePaths, CLUTTER, buildManifest, checkManifest, manifestParts, manifestCollector, packManifest,
   readControl, toRanges, inRanges, plan, planBytes, fileKind, extOf, formatBytes, describeDevice, countBucket, sizeBucket, PART
 } from '../tools/send-files/protocol.mjs';
 import { derive, seal, open, randomId, counter, KEY_RE, proofOf, roomOf } from '../tools/send-files/crypto.mjs';
@@ -39,9 +39,27 @@ test('same names become unique like a file manager does', () => {
   assert.ok(!CLUTTER.test('src/.env.example'));
 });
 
+test('a big list goes compressed, in fewer parts, and arrives whole; its progress shows', async () => {
+  const big = buildManifest(Array.from({ length: 12_000 }, (_, i) => ({ path: `workspace/project-${i % 40}/src/module-${i}.ts`, file: new File(['x'], 'f') })), 'C'.repeat(22), 'workspace');
+  const plain = manifestParts(big), packed = await packManifest(big);
+  assert.ok(packed.length * 4 < plain.length, `${packed.length} packed vs ${plain.length} plain parts`);
+  assert.ok(packed.every((p) => p.z === 1 && p.text.length <= PART && readControl(JSON.stringify(p))));
+  const c = manifestCollector();
+  let whole = null;
+  for (const p of packed.slice(0, -1)) assert.equal(c.add(readControl(JSON.stringify(p))), null);
+  assert.deepEqual(c.progress(), { id: big.id, got: packed.length - 1, parts: packed.length });
+  whole = c.add(readControl(JSON.stringify(packed.at(-1))));
+  const got = await whole;
+  assert.equal(got.entries.length, 12_000);
+  assert.equal(got.entries[11_999].path, big.entries[11_999].path);
+  assert.equal(c.progress(), null);
+  const bad = manifestCollector().add({ ...packed[0], part: 0, parts: 1, text: 'not-deflate' });
+  assert.equal(await bad, null, 'a list that does not unpack is refused, not thrown');
+});
+
 const files = (spec) => spec.map(([path, text]) => ({ path, file: new File([text], path.split('/').pop(), { type: 'text/plain', lastModified: 1700000000000 }) }));
 
-test('a manifest is built from picked files, sent in parts, and checked on arrival', () => {
+test('a manifest is built from picked files, sent in parts, and checked on arrival', async () => {
   const picked = files([['folder/a.txt', 'hello'], ['folder/sub/b.txt', ''], ['../evil.txt', 'x']]);
   const m = buildManifest(picked, 'A'.repeat(22), 'folder');
   assert.equal(m.total, 6);
@@ -53,7 +71,7 @@ test('a manifest is built from picked files, sent in parts, and checked on arriv
   const c = manifestCollector();
   let got = null;
   for (const p of parts.reverse()) got = c.add(readControl(JSON.stringify(p))) || got;
-  assert.equal(got.entries.length, 3000);
+  assert.equal((await got).entries.length, 3000);
   assert.equal(checkManifest({ ...m, total: 999 }), null, 'total must match');
   assert.equal(checkManifest({ ...m, entries: [{ ...m.entries[0], id: 5 }] }), null, 'ids are positions');
   const sneaky = checkManifest({ ...m, entries: [{ ...m.entries[0], path: '../../x' }, ...m.entries.slice(1)] });
@@ -164,7 +182,7 @@ async function transfer({ spec, skip = [], dropAfter = Infinity }) {
   recvEnd.onmessage = (d) => {
     if (typeof d === 'string') {
       const m = readControl(d);
-      if (m.t === 'manifest') { const got = collect.add(m); if (got) { inbox = new Inbox(got, sink, { onState: (s) => s === 'saved' && finished() }); rw.json(inbox.accept(skip)); } }
+      if (m.t === 'manifest') { const whole = collect.add(m); if (whole) whole.then((got) => { inbox = new Inbox(got, sink, { onState: (s) => s === 'saved' && finished() }); rw.json(inbox.accept(skip)); }); }
       if (m.t === 'done') inbox.done(rw);
       return;
     }

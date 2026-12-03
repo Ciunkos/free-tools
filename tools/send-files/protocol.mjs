@@ -115,7 +115,7 @@ export function checkManifest(value) {
   return { ...m, entries: m.entries.map((e, i) => ({ ...e, path: paths[i] })) };
 }
 
-/** The manifest as messages: { t: 'manifest', id, part, parts, text }. */
+/** The manifest as messages: { t: 'manifest', id, part, parts, text }, the JSON as it is (packManifest is smaller). */
 export function manifestParts(manifest) {
   const text = JSON.stringify(manifest);
   const parts = Math.max(1, Math.ceil(text.length / PART));
@@ -123,18 +123,59 @@ export function manifestParts(manifest) {
   return Array.from({ length: parts }, (_, part) => ({ t: 'manifest', id: manifest.id, part, parts, text: text.slice(part * PART, (part + 1) * PART) }));
 }
 
-/** Puts manifest parts back together. add() returns the checked manifest when the last part is in, else null. */
+/** What a manifest may grow to when unpacked: 250,000 long paths. More is not a manifest. */
+export const MAX_MANIFEST = 128 * 1024 * 1024;
+
+async function squash(text) {
+  return new Uint8Array(await new Response(new Blob([text]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());
+}
+async function unsquash(bytes, max = MAX_MANIFEST) {
+  const reader = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
+  const chunks = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > max) { await reader.cancel(); throw new Error('too_big'); }
+    chunks.push(value);
+  }
+  return new TextDecoder().decode(await new Blob(chunks).arrayBuffer());
+}
+const toB64 = (bytes) => { let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+const fromB64 = (text) => Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((text.length + 3) % 4)), (c) => c.charCodeAt(0));
+
+/**
+ * The manifest as messages, deflated first ({ ..., z: 1 }, text in base64url): the paths of a big folder repeat a lot,
+ * so 12,000 files are a few hundred kilobytes instead of a few megabytes, which matters through a relay.
+ */
+export async function packManifest(manifest) {
+  const text = toB64(await squash(JSON.stringify(manifest)));
+  const parts = Math.max(1, Math.ceil(text.length / PART));
+  if (parts > MAX_PARTS) throw new Error('too_many_files');
+  return Array.from({ length: parts }, (_, part) => ({ t: 'manifest', id: manifest.id, part, parts, z: 1, text: text.slice(part * PART, (part + 1) * PART) }));
+}
+
+/**
+ * Puts manifest parts back together. add() returns null while parts are missing; with the last one, a promise of the
+ * checked manifest, or of null when it cannot be read. progress() says how far the one under way is.
+ */
 export function manifestCollector() {
   let id = null, parts = [], got = 0;
   return {
     add(m) {
+      if (m.part >= m.parts) return null;
       if (id !== m.id || parts.length !== m.parts) { id = m.id; parts = new Array(m.parts); got = 0; }
       if (parts[m.part] === undefined) got += 1;
       parts[m.part] = m.text;
       if (got < m.parts) return null;
-      id = null;
-      try { return checkManifest(JSON.parse(parts.join(''))); } catch { return null; }
-    }
+      const all = parts.join('');
+      id = null; parts = []; got = 0;
+      return (async () => {
+        try { return checkManifest(JSON.parse(m.z ? await unsquash(fromB64(all)) : all)); } catch { return null; }
+      })();
+    },
+    progress: () => (id && got < parts.length ? { id, got, parts: parts.length } : null)
   };
 }
 
@@ -144,7 +185,7 @@ const offerId = z.string().check(z.regex(/^[A-Za-z0-9_-]{22}$/));
 const ranges = z.array(z.tuple([z.int().check(z.gte(0)), z.int().check(z.gte(0))])).check(z.maxLength(10_000));
 export const Control = z.discriminatedUnion('t', [
   z.object({ t: z.literal('hello'), v: z.int(), device: z.string().check(z.maxLength(60)), kind: z.oneOf(['phone', 'tablet', 'computer']), mode: z.optional(z.oneOf(['send', 'receive'])) }),
-  z.object({ t: z.literal('manifest'), id: offerId, part: z.int().check(z.gte(0), z.lte(MAX_PARTS)), parts: z.int().check(z.gte(1), z.lte(MAX_PARTS)), text: z.string().check(z.maxLength(PART)) }),
+  z.object({ t: z.literal('manifest'), id: offerId, part: z.int().check(z.gte(0), z.lte(MAX_PARTS)), parts: z.int().check(z.gte(1), z.lte(MAX_PARTS)), z: z.optional(z.literal(1)), text: z.string().check(z.maxLength(PART)) }),
   z.object({ t: z.literal('thumb'), id: offerId, entry: z.int().check(z.gte(0), z.lte(MAX_ENTRIES)), data: z.string().check(z.maxLength(THUMB_MAX), z.regex(/^data:image\/(jpeg|webp|png);base64,[A-Za-z0-9+/]+=*$/)) }),
   z.object({ t: z.literal('accept'), id: offerId, skip: ranges, from: z.tuple([z.int().check(z.gte(0)), z.int().check(z.gte(0))]), done: z.optional(z.int().check(z.gte(0))) }),
   z.object({ t: z.literal('ack'), id: offerId, bytes: z.int().check(z.gte(0)) }),

@@ -91,6 +91,26 @@ test('a folder is previewed and arrives as a zip, byte for byte, without system 
   await close();
 });
 
+test('a folder of thousands of files (its list packed, in parts, no thumbnails) shows its card, and the sender waits on it', async ({ browser }) => {
+  const root = mkdtempSync(join(tmpdir(), 'send-files-many-'));
+  const dir = join(root, 'workspace');
+  for (let d = 0; d < 40; d++) {
+    mkdirSync(join(dir, `package-${d}`, 'src'), { recursive: true });
+    for (let i = 0; i < 100; i++) writeFileSync(join(dir, `package-${d}`, 'src', `module-${d}-${i}-${(d * 7919 + i * 104729).toString(36)}.ts`), `export const v = ${i};\n`);
+  }
+  const { pa, pb, errors, close } = await pair(browser);
+  await pa.goto(URL);
+  await pa.locator('#sf-folder').setInputFiles(dir);
+  await pb.goto(await linkOf(pa));
+  const card = pb.locator('.sf-incoming');
+  await expect(card).toBeVisible({ timeout: 20000 });
+  await expect(card.locator('.sf-meta')).toContainText('4,000 files');
+  await expect(pb.locator('.sf-incoming-wait')).toHaveCount(0);
+  await expect(pb.locator('#sf-pickbar')).toBeHidden();
+  expect(errors).toEqual([]);
+  await close();
+});
+
 test('the receiver can leave files out', async ({ browser }) => {
   const f = fixture();
   const { pa, pb, close } = await pair(browser);
