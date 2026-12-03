@@ -85,6 +85,7 @@ export const FOOTER_GROUPS = [
     L(P('Base64 encode and decode', 'Base64: koduj i dekoduj'), P('/free-tools/base64-encode-decode', '/darmowe-narzedzia/base64-koduj-dekoduj')),
     L(P('File converter', 'Konwerter plików'), P('/free-tools/converter', '/darmowe-narzedzia/konwerter')),
     L(P('Markdown editor', 'Edytor Markdown'), P('/free-tools/markdown-editor', '/darmowe-narzedzia/edytor-markdown')),
+    L(P('Send files', 'Prześlij pliki'), P('/free-tools/send-files', '/darmowe-narzedzia/przeslij-pliki')),
     L(P('All free tools', 'Wszystkie darmowe narzędzia'), P('/free-tools', '/darmowe-narzedzia'))
   ] },
   { id: 'calc', title: P('Calculators', 'Kalkulatory'), hub: P('/software-cost-estimator', '/ile-kosztuje-aplikacja'), links: [
