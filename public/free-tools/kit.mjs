@@ -2,6 +2,9 @@
 export const $ = (s, el = document) => el.querySelector(s);
 export const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 export const track = (name, props) => { try { window.__zdarzenie && window.__zdarzenie(name, props); } catch { /* never breaks a tool */ } };
+/** An error the tool caught and showed the person (instead of throwing): to PostHog Error Tracking, with context.
+    Uncaught errors go there by themselves. Never put file names, text the person typed or other content in props. */
+export const reportError = (error, props) => { try { window.__blad && window.__blad(error, props); } catch { /* never breaks a tool */ } };
 
 /** Page strings for the client, from <script type="application/json" id="i18n"> (data, not code, so CSP allows it). */
 export const strings = () => { try { return JSON.parse($('#i18n')?.textContent || '{}'); } catch { return {}; } };

@@ -9,7 +9,8 @@ import { STRONY, APEX, ASSETY, HEALTH, HUB, LANGS, innyLang } from './src/meta.m
 import { WERSJA, ROZMIARY } from './src/wersja.mjs';
 import { POSTHOG_SDK } from './src/shared/posthog-sdk.mjs'; // copy from ciunkos.com/src/utils (check-posthog-copies.mjs)
 import { TRANSFER_PATH, transferRequest, NEARBY_PATH, nearbyRequest } from './edge/transfer-door.mjs';
-import { cloudBudget } from './cloud-budget.mjs'; // copy of hamulec/client.mjs (hamulec's check-deploy.mjs compares them)
+import { reportServerError, routeOf } from './edge/report.mjs';
+import { cloudBudget, isBudgetError } from './cloud-budget.mjs'; // copy of hamulec/client.mjs (hamulec's check-deploy.mjs compares them)
 export { TransferRoom } from './edge/transfer-room.mjs';
 export { NearbyLobby } from './edge/nearby-lobby.mjs';
 
@@ -150,5 +151,17 @@ const app = {
   }
 };
 
+/* Error Tracking: an exception (here, or in a room or lobby, which throw through their stub) is reported and answered
+   with a plain 500. A refused budget is not an error: hamulec's wrapper turns it into the localized 429. */
+const reported = {
+  async fetch(request, env, ctx) {
+    try { return await app.fetch(request, env, ctx); } catch (e) {
+      if (isBudgetError(e)) throw e;
+      reportServerError(env, ctx, e, { route: routeOf(new URL(request.url).pathname), wersja: WERSJA });
+      return new Response('Something went wrong. Please try again.', { status: 500, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' } });
+    }
+  }
+};
+
 /* The budget gate (hamulec): relay credentials are the one paid call; everything else passes through untouched. */
-export default cloudBudget(app, 'free-tools');
+export default cloudBudget(reported, 'free-tools');

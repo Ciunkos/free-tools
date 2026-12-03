@@ -170,7 +170,7 @@ if (form) {
       setTimeout(() => URL.revokeObjectURL(url), 60000);
       note.textContent = `${note.dataset.made}: ${fileName(x, y)} (${(bytes.length / 1024).toFixed(bytes.length < 10240 ? 1 : 0)} KB)`;
       track('image_downloaded', { size: x + 'x' + y, how: 'generated', preset: form.querySelector('input[name=size]:checked')?.value || 'custom' });
-    } catch (err) { note.textContent = String(err.message || err); note.classList.add('err'); }
+    } catch (err) { note.textContent = String(err.message || err); note.classList.add('err'); try { window.__blad && window.__blad(err, { tool: 'white-screen', where: 'png', size: x + 'x' + y }); } catch { /* never breaks the tool */ } }
     btn.disabled = false;
   });
   sync();

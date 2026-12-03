@@ -2,6 +2,7 @@
    No inline code in HTML (CSP). Copied from ~/business-tools/public/a/app.mjs (served here as /free-tools/app.mjs); app = free-tools, page = tool id. */
 const WERSJA = new URL(import.meta.url).searchParams.get('v') || 'dev';
 let ph = null;
+const wczesne = { stop: () => {} };
 (function initPostHog() {
   const tag = document.querySelector('script[data-posthog-config]');
   let cfg = null;
@@ -22,7 +23,7 @@ let ph = null;
   const p = window.posthog = window.posthog || [];
   if (p.__SV) return;
   p._i = [];
-  ['capture', 'identify', 'register', 'on'].forEach((m) => { p[m] = function () { p.push([m].concat([].slice.call(arguments))); }; });
+  ['capture', 'captureException', 'identify', 'register', 'on'].forEach((m) => { p[m] = function () { p.push([m].concat([].slice.call(arguments))); }; });
   p.init = function (token, opts) {
     const s = document.createElement('script'); s.async = true; s.crossOrigin = 'anonymous'; s.integrity = cfg.sdk.integrity; s.src = cfg.sdk.src;
     const dodaj = () => document.head.appendChild(s);
@@ -41,10 +42,21 @@ let ph = null;
     disable_session_recording: true,
     before_send: (ev) => { try { const p = ev && ev.properties; if (p) for (const k of ['$current_url', '$referrer', '$prev_pageview_pathname']) if (typeof p[k] === 'string' && p[k].startsWith(location.origin)) p[k] = p[k].replace(/[?#].*$/, ''); } catch (e) { /* cisza */ } return ev; },
     capture_exceptions: true, capture_performance: { web_vitals: true },
-    loaded: (x) => { try { if (phWewn) x.register({ internal: true }); else x.unregister('internal'); x.register({ app: 'free-tools', tool: document.documentElement.dataset.page, wersja: WERSJA, page: document.documentElement.dataset.page, lang: document.documentElement.lang, mobile: matchMedia('(pointer: coarse)').matches }); x.capture('$pageview'); } catch (e) { /* telemetria nie może zepsuć strony */ } }
+    loaded: (x) => { try { wczesne.stop(); } catch (e) { /* cisza */ } try { if (phWewn) x.register({ internal: true }); else x.unregister('internal'); x.register({ app: 'free-tools', tool: document.documentElement.dataset.page, wersja: WERSJA, page: document.documentElement.dataset.page, lang: document.documentElement.lang, mobile: matchMedia('(pointer: coarse)').matches }); x.capture('$pageview'); } catch (e) { /* telemetria nie może zepsuć strony */ } }
   });
   ph = p;
+  /* Error Tracking: SDK łapie błędy dopiero po załadowaniu (~0,8 s po load). Do tego czasu łapiemy je tu, w kolejce
+     snippetu; potem robi to SDK (capture_exceptions), bez duplikatów. */
+  const naBlad = (e) => { try { const err = e.error || e.reason || e.message; if (err) p.captureException(err instanceof Error ? err : new Error(String(err)), { early: true }); } catch (x) { /* cisza */ } };
+  addEventListener('error', naBlad);
+  addEventListener('unhandledrejection', naBlad);
+  wczesne.stop = () => { removeEventListener('error', naBlad); removeEventListener('unhandledrejection', naBlad); };
 })();
+/** Błąd złapany przez narzędzie (pokazany człowiekowi zamiast wyjątku): do Error Tracking, z kontekstem bez danych. */
+export function blad(error, props) {
+  try { const p = window.posthog; if (ph && p && p.captureException) p.captureException(error instanceof Error ? error : Object.assign(new Error(String(error && error.message || error)), { name: String(error && error.name || 'Error') }), Object.assign({ handled: true }, props || {})); } catch (e) { /* cisza */ }
+}
+window.__blad = blad;
 export function zdarzenie(nazwa, props) {
   try { const p = window.posthog; if (ph && p && p.capture) p.capture(nazwa, props || {}); } catch (e) { /* cisza */ }
 }

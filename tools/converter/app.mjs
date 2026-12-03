@@ -1,6 +1,6 @@
 /* File converter client. One calm surface: drop or choose a file, it converts at once with good defaults, then one big
    Download. Several files queue up. Options re-run the conversion. Everything happens on this computer. */
-import { $, $$, track, strings, download } from '../kit.mjs';
+import { $, $$, track, reportError, strings, download } from '../kit.mjs';
 import { sniff, kindOf, targetsFor, engineFor, outName, parseTime, defaults, sizeLabel } from './plan.mjs';
 
 const U = strings();
@@ -140,7 +140,7 @@ async function pump() {
       job.state = job.requeue ? 'queued' : e?.name === 'AbortError' || job.ctrl.signal.aborted ? 'canceled' : 'error';
       job.requeue = false;
       job.error = errorText(e);
-      if (job.state === 'error') track('conversion_failed', { from: job.fmt, to, reason: String(e?.message || e).slice(0, 60) });
+      if (job.state === 'error') { track('conversion_failed', { from: job.fmt, to, reason: String(e?.message || e).slice(0, 60) }); reportError(e, { tool: 'converter', from: job.fmt, to, engine: engineFor(job.fmt, to), mb: Math.round(job.file.size / 1048576) }); }
     }
     clearInterval(timer);
     paint(job);
