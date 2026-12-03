@@ -15,11 +15,12 @@ export const Hello = z.object({
   last: z.optional(z.number().check(z.gte(0)))
 });
 
-/** Asking for relay credentials: the proof again (the room checks it), the session asking, and the bytes it will move. */
+/** Asking the room for relay credentials, or (with `allow`) to reserve the bytes of a transfer about to be relayed:
+    the proof again (the room checks it) and the session asking. */
 export const RelayAsk = z.object({
   proof: id43,
   session,
-  bytes: z.int().check(z.gte(0), z.lte(Number.MAX_SAFE_INTEGER))
+  allow: z.optional(z.int().check(z.gte(1), z.lte(Number.MAX_SAFE_INTEGER)))
 });
 
 const url = z.string().check(z.regex(/^(stun|stuns|turn|turns):[^\s]{1,300}$/));

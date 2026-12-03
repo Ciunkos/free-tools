@@ -32,9 +32,10 @@ const C = {
       waiting: 'Waiting for the other device. Keep this page open.',
       waitingReceive: 'Waiting for files. Keep this page open.',
       connecting: 'Connecting…', connectingTo: 'Connecting to {device}…', reconnecting: 'Connection dropped. Reconnecting…',
-      relaying: 'A direct connection is not possible here. Trying a relay…',
-      noRelay: 'These two devices cannot reach each other directly. Put both on the same Wi-Fi and try again, or turn off a VPN.',
+      retrying: 'Still connecting. Trying another way…',
+      cantConnect: 'These two devices could not connect. Put both on the same Wi-Fi or turn off a VPN, then try again.', tryAgain: 'Try again',
       relayBudget: 'The relay is not available right now ({when}). Put both devices on the same Wi-Fi and try again.',
+      relayLimit: 'This link has used up its relay allowance. Put both devices on the same Wi-Fi, or start a new link.',
       relayLater: 'later', tooBigRelay: 'Over a relay, at most {size} can be sent. Put both devices on the same network for bigger transfers.',
       hostGone: 'The other device closed the page or lost its connection.', hostAway: 'The other device is not here yet. Ask them to keep the page open.',
       badLink: 'This link does not work. Ask for a new one.', taken: 'This link is already open as the sender in another tab.',
@@ -80,7 +81,7 @@ const C = {
       'To find each other, the two browsers exchange a few kilobytes of connection details through a small relay at ciunkos.com. The link carries a random 256-bit key after the **#**, a part browsers never send to any server. The relay only sees a fingerprint of it, so knowing its address does not let anyone in. Every connection detail is signed with that key, so not even the relay could slip in between.',
       'When two networks block a direct connection, a TURN relay can pass the encrypted data through. It still cannot read it. Without that, the page tells you to put both devices on the same Wi-Fi.'
     ],
-    saveH: 'Where the files go',
+    saveH: 'Where the files go', saveTable: 'Saving, device by device',
     saveRows: [
       ['Into a folder', 'Chrome, Edge, Opera on a computer', 'Each file is written as it arrives, folders and all. Nothing is overwritten: a second copy becomes “name (2)”.'],
       ['One .zip', 'Every browser', 'Streamed to disk in Chrome and Edge. Safari and Firefox build it in memory and download it at the end.'],
@@ -131,9 +132,10 @@ const C = {
       waiting: 'Czekam na drugie urządzenie. Nie zamykaj tej strony.',
       waitingReceive: 'Czekam na pliki. Nie zamykaj tej strony.',
       connecting: 'Łączę…', connectingTo: 'Łączę z: {device}…', reconnecting: 'Połączenie przerwane. Łączę ponownie…',
-      relaying: 'Bezpośrednie połączenie tu nie działa. Próbuję przez przekaźnik…',
-      noRelay: 'Te dwa urządzenia nie mogą połączyć się bezpośrednio. Podłącz oba do tego samego Wi-Fi i spróbuj ponownie albo wyłącz VPN.',
+      retrying: 'Nadal łączę. Próbuję inną drogą…',
+      cantConnect: 'Te dwa urządzenia nie mogą się połączyć. Podłącz oba do tego samego Wi-Fi albo wyłącz VPN i spróbuj ponownie.', tryAgain: 'Spróbuj ponownie',
       relayBudget: 'Przekaźnik jest teraz niedostępny ({when}). Podłącz oba urządzenia do tego samego Wi-Fi i spróbuj ponownie.',
+      relayLimit: 'Ten link wykorzystał limit przekaźnika. Podłącz oba urządzenia do tego samego Wi-Fi albo utwórz nowy link.',
       relayLater: 'później', tooBigRelay: 'Przez przekaźnik można wysłać najwyżej {size}. Większe przesyłanie zrób w jednej sieci.',
       hostGone: 'Drugie urządzenie zamknęło stronę albo straciło połączenie.', hostAway: 'Drugiego urządzenia jeszcze tu nie ma. Poproś, żeby nie zamykało strony.',
       badLink: 'Ten link nie działa. Poproś o nowy.', taken: 'Ten link jest już otwarty jako nadawca w innej karcie.',
@@ -181,7 +183,7 @@ const C = {
       'Żeby się znaleźć, przeglądarki wymieniają kilka kilobajtów danych połączenia przez mały przekaźnik na ciunkos.com. Link zawiera losowy 256-bitowy klucz po znaku **#**, a tej części przeglądarki nigdy nie wysyłają do serwera. Przekaźnik widzi tylko jego odcisk, więc sama znajomość adresu nikogo nie wpuści. Każda informacja o połączeniu jest podpisana tym kluczem, więc nawet przekaźnik nie mógłby się wcisnąć pomiędzy.',
       'Gdy dwie sieci blokują bezpośrednie połączenie, serwer TURN może przepuścić zaszyfrowane dane. Nadal nie może ich odczytać. Bez niego strona podpowie, żeby podłączyć oba urządzenia do tego samego Wi-Fi.'
     ],
-    saveH: 'Gdzie trafiają pliki',
+    saveH: 'Gdzie trafiają pliki', saveTable: 'Zapisywanie na różnych urządzeniach',
     saveRows: [
       ['Do folderu', 'Chrome, Edge, Opera na komputerze', 'Każdy plik zapisuje się, gdy dotrze, razem z folderami. Nic nie jest nadpisywane: druga kopia dostaje nazwę „nazwa (2)”.'],
       ['Jeden .zip', 'Każda przeglądarka', 'Zapisywany na dysk na bieżąco w Chrome i Edge. Safari i Firefox budują go w pamięci i pobierają na końcu.'],
@@ -223,7 +225,7 @@ function surface(lang, T, U, paths) {
       <p class="drop-big">${esc(T.big)}</p>
       <div class="sf-actions">
         <label class="drop-btn" for="sf-files">${GLYPH.files}<span>${esc(U.chooseFiles)}</span></label><input type="file" id="sf-files" class="sr" multiple>
-        <label class="drop-btn drop-btn-alt sf-folder-btn" for="sf-folder">${GLYPH.folder}<span>${esc(U.chooseFolder)}</span></label><input type="file" id="sf-folder" class="sr" webkitdirectory>
+        <label class="drop-btn drop-btn-alt sf-folder-btn" for="sf-folder">${GLYPH.folder}<span>${esc(U.chooseFolder)}</span></label><input type="file" id="sf-folder" class="sr" webkitdirectory aria-label="${esc(U.chooseFolder)}">
       </div>
       <p class="drop-hint sf-hint">${esc(U.hint)}</p>
       <div class="sf-alt">
@@ -249,7 +251,7 @@ function surface(lang, T, U, paths) {
         <p class="sf-h" id="sf-pickbar-h">${esc(U.chooseToSend)}</p>
         <div class="sf-actions">
           <label class="drop-btn drop-btn-sm" for="sf-files2">${GLYPH.files}<span>${esc(U.chooseFiles)}</span></label><input type="file" id="sf-files2" class="sr" multiple>
-          <label class="drop-btn drop-btn-sm drop-btn-alt sf-folder-btn" for="sf-folder2">${GLYPH.folder}<span>${esc(U.chooseFolder)}</span></label><input type="file" id="sf-folder2" class="sr" webkitdirectory>
+          <label class="drop-btn drop-btn-sm drop-btn-alt sf-folder-btn" for="sf-folder2">${GLYPH.folder}<span>${esc(U.chooseFolder)}</span></label><input type="file" id="sf-folder2" class="sr" webkitdirectory aria-label="${esc(U.chooseFolder)}">
         </div>
       </div>
       <p class="sf-foot"><a class="sf-link" id="sf-new" href="/${paths[lang]}">${esc(U.newTransfer)}</a></p>
@@ -291,7 +293,7 @@ function body(lang, T) {
   ${T.privateP.map((p) => `<p>${inline(p)}</p>`).join('\n  ')}
 </section>
 <section aria-labelledby="save-h"><h2 id="save-h">${esc(T.saveH)}</h2>
-  <div class="table-wrap" role="region" aria-label="${esc(T.saveH)}" tabindex="0"><table class="ref">
+  <div class="table-wrap" role="region" aria-label="${esc(T.saveTable)}" tabindex="0"><table class="ref">
     <thead><tr>${T.saveHead.map((h) => `<th scope="col">${esc(h)}</th>`).join('')}</tr></thead>
     <tbody>${T.saveRows.map(([a, b, c]) => `<tr><th scope="row">${esc(a)}</th><td>${esc(b)}</td><td>${esc(c)}</td></tr>`).join('')}</tbody>
   </table></div>

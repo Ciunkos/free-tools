@@ -245,3 +245,10 @@ export function describeDevice(ua = '', touch = 0) {
 /** Buckets for analytics: never a name, a path or an exact size. */
 export const countBucket = (n) => (n <= 1 ? '1' : n <= 10 ? '2-10' : n <= 100 ? '11-100' : n <= 1000 ? '101-1000' : '1000+');
 export const sizeBucket = (b) => (b < 1e6 ? '<1MB' : b < 1e8 ? '1-100MB' : b < 1e9 ? '100MB-1GB' : b < 1e10 ? '1-10GB' : '10GB+');
+
+/* ---------- relay servers from the room ---------- */
+
+const iceUrl = z.string().check(z.regex(/^(stun|stuns|turn|turns):[^\s]{1,300}$/));
+const iceServer = z.object({ urls: z.union([iceUrl, z.array(iceUrl).check(z.maxLength(12))]), username: z.optional(z.string().check(z.maxLength(500))), credential: z.optional(z.string().check(z.maxLength(500))) });
+/** The room's answer with STUN and TURN servers (edge/transfer-room.mjs#relay), checked before a connection uses it. */
+export const RelayServers = z.object({ ok: z.literal(true), iceServers: z.array(iceServer).check(z.minLength(1), z.maxLength(8)), expires: z.number() });

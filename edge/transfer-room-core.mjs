@@ -25,8 +25,11 @@ export const MAX_SOCKETS = 5;
 export const MAX_WAITING = 8;
 export const RATE_LIMIT = 200;
 export const RATE_WINDOW_MS = 10_000;
-/** Relay credentials one room may get: one for each side of a pair. */
-export const MAX_RELAYS = 2;
+/** Relay credentials one room may mint: both sides share one (cached in the room for its hour), so this covers a
+    room that slept and lost the cache, or stayed open for hours. */
+export const MAX_RELAYS = 4;
+/** Relayed bytes one room may reserve in all: two full transfers. */
+export const MAX_RELAY_BYTES = 10e9;
 
 export const CLOSE = { replaced: 4000, refused: 4401, gone: 4403, full: 4409, hostTaken: 4410, left: 1000 };
 
@@ -93,6 +96,13 @@ export class RoomCore {
     if (unique(here.map((o) => o.who)).length < 2) return 'alone';
     if (used >= MAX_RELAYS) return 'used_up';
     return 'ok';
+  }
+
+  /** Whether `session` may reserve `bytes` more of relayed transfer, `allowed` being what the room reserved so far. */
+  mayAllow(session, allowed, bytes) {
+    const may = this.mayRelay(session, 0);
+    if (may !== 'ok') return may;
+    return allowed + bytes > MAX_RELAY_BYTES ? 'used_up' : 'ok';
   }
 
   deliver(session, message) {

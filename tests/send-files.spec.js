@@ -2,8 +2,11 @@
 /* Send files in installed Chrome, two browsers (two contexts) on one machine, through the local Worker's room:
    a folder is previewed (names, sizes, icons) and arrives as a .zip with every byte intact; a subset can be picked;
    Receive mode works the other way (the guest sends, the host saves a single file); an offer can be declined;
-   the no-server mode connects with pasted codes alone. Pickers are left out (Playwright cannot click a native dialog),
-   so the receiving side uses the zip download and plain downloads. */
+   the no-server mode connects with pasted codes alone; a connection that dies mid-transfer is started over and the
+   transfer resumes. Pickers are left out (Playwright cannot click a native dialog), so the receiving side uses the zip
+   download and plain downloads.
+   SEND_FILES_RELAY=1 also runs the transfer through the TURN relay only (?relay=1): it needs a TURN key (.dev.vars, from
+   scripts/turn-secrets-from-negotium.sh --dev) and a budget service, so it is off by default. */
 import { test, expect } from '@playwright/test';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -11,7 +14,14 @@ import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 
 const URL = '/free-tools/send-files';
-const noPickers = () => { delete window.showDirectoryPicker; delete window.showSaveFilePicker; };
+const noPickers = () => {
+  delete window.showDirectoryPicker; delete window.showSaveFilePicker;
+  // Every connection the page makes, so a test can cut one.
+  const Real = window.RTCPeerConnection;
+  window.__pcs = [];
+  window.RTCPeerConnection = function (config) { const pc = new Real(config); window.__pcs.push(pc); return pc; };
+  window.RTCPeerConnection.prototype = Real.prototype;
+};
 
 /** A folder with nested files, one empty, one big enough for many frames. */
 function fixture() {
@@ -155,6 +165,57 @@ test('no-server mode connects with codes alone and sends a file', async ({ brows
   const download = pb.waitForEvent('download', { timeout: 30000 });
   await card.locator('.sf-accept').click();
   expect(readFileSync(await (await download).path(), 'utf8')).toBe('console.log(1)\n');
+  expect(errors).toEqual([]);
+  await close();
+});
+
+test('a connection that dies mid-transfer is started over, and the transfer resumes where it was', async ({ browser }) => {
+  test.setTimeout(120000);
+  const root = mkdtempSync(join(tmpdir(), 'send-files-'));
+  const big = Buffer.alloc(120 * 1024 * 1024);
+  for (let i = 0; i < big.length; i += 4096) big[i] = (i / 4096) % 251;
+  writeFileSync(join(root, 'video.bin'), big);
+  const { pa, pb, errors, close } = await pair(browser);
+  await pa.goto(URL + '?debug');
+  await pa.locator('#sf-files').setInputFiles(join(root, 'video.bin'));
+  await pb.goto((await pa.locator('#sf-url').inputValue()).replace('#', '?debug#'));
+  const card = pb.locator('.sf-incoming');
+  await expect(card).toBeVisible({ timeout: 20000 });
+  const download = pb.waitForEvent('download', { timeout: 100000 });
+  await card.locator('.sf-accept').click();
+  await card.locator('.sf-prog-actions button').first().click(); // pause
+  await expect(pa.locator('.sf-to-state')).toContainText(/Paused/i, { timeout: 10000 });
+  // Both ends of the connection go; the rooms are still there, so the pages start over by themselves.
+  for (const p of [pa, pb]) await p.evaluate(() => window.__pcs.forEach((pc) => pc.close()));
+  await expect(pb.locator('#sf-debug')).toContainText('start over', { timeout: 40000 });
+  await expect(pb.locator('#sf-status')).toContainText('Connected', { timeout: 40000 });
+  await card.locator('.sf-prog-actions button').first().click(); // resume
+  const d = await download;
+  const got = readFileSync(await d.path());
+  expect(got.length).toBe(big.length);
+  expect(Buffer.compare(got, big)).toBe(0);
+  expect(errors).toEqual([]);
+  await close();
+});
+
+test('through the relay only, a folder arrives byte for byte, after its bytes were reserved', async ({ browser }) => {
+  test.skip(!process.env.SEND_FILES_RELAY, 'needs a TURN key and a budget service (SEND_FILES_RELAY=1)');
+  const f = fixture();
+  const { pa, pb, errors, close } = await pair(browser);
+  await pa.goto(URL + '?relay=1&debug');
+  await pa.locator('#sf-folder').setInputFiles(f.dir);
+  await pb.goto((await pa.locator('#sf-url').inputValue()).replace('#', '?relay=1&debug#'));
+  const card = pb.locator('.sf-incoming');
+  await expect(card).toBeVisible({ timeout: 30000 });
+  await expect(pb.locator('#sf-debug')).toContainText('path relay');
+  await expect(pa.locator('.sf-peer .sf-badge-relay')).toBeVisible();
+  const allowed = pa.waitForResponse((r) => r.url().includes('/send-files/relay/') && r.request().postData()?.includes('"allow"'));
+  const download = pb.waitForEvent('download', { timeout: 60000 });
+  await card.locator('.sf-accept').click();
+  expect((await allowed).status()).toBe(200);
+  const path = join(f.root, 'relayed.zip');
+  await (await download).saveAs(path);
+  expect(Buffer.compare(execFileSync('unzip', ['-p', path, 'project/src/deep/data.bin'], { maxBuffer: 1e8 }), f.big)).toBe(0);
   expect(errors).toEqual([]);
   await close();
 });

@@ -204,3 +204,35 @@ test('after a dropped run the receiver resumes from where it stopped, without ga
   assert.equal(sink.out.get('big.txt').toString(), big);
   assert.equal(inbox.written, big.length + 5);
 });
+
+import { pauseBefore, throughRelayOnly, shouldStartOver, MAX_TRIES } from '../tools/send-files/retry.mjs';
+import { RelayServers } from '../tools/send-files/protocol.mjs';
+
+test('a connection gets at least ten seconds, more after each try, and is started over only after that', () => {
+  assert.equal(pauseBefore(0, () => 0), 10_000);
+  assert.ok(pauseBefore(5, () => 0.99) > pauseBefore(1, () => 0.99));
+  assert.ok(pauseBefore(30, () => 0.99) <= 25_000);
+  const link = { connected: false, since: 0, pause: 10_000, tries: 0, polite: false };
+  assert.equal(shouldStartOver({ ...link, now: 9_000 }), false);
+  assert.equal(shouldStartOver({ ...link, now: 10_001 }), true);
+  // The polite side waits five seconds more, so the two do not both start over at once.
+  assert.equal(shouldStartOver({ ...link, polite: true, now: 12_000 }), false);
+  assert.equal(shouldStartOver({ ...link, polite: true, now: 15_001 }), true);
+  assert.equal(shouldStartOver({ ...link, connected: true, now: 60_000 }), false);
+  assert.equal(shouldStartOver({ ...link, tries: MAX_TRIES, now: 60_000 }), false);
+});
+
+test('from the second start-over, through the relay only, when there is one', () => {
+  assert.equal(throughRelayOnly(0, true), false);
+  assert.equal(throughRelayOnly(1, true), false);
+  assert.equal(throughRelayOnly(2, true), true);
+  assert.equal(throughRelayOnly(5, false), false);
+});
+
+test('relay servers from the room are checked before a connection uses them', () => {
+  const ok = { ok: true, expires: Date.now() + 3600e3, iceServers: [{ urls: 'stun:stun.cloudflare.com:3478' }, { urls: ['turn:turn.cloudflare.com:3478?transport=udp', 'turns:turn.cloudflare.com:443?transport=tcp'], username: 'u', credential: 'c' }] };
+  assert.equal(RelayServers.safeParse(ok).success, true);
+  assert.equal(RelayServers.safeParse({ ...ok, iceServers: [{ urls: 'https://evil' }] }).success, false);
+  assert.equal(RelayServers.safeParse({ ...ok, iceServers: [] }).success, false);
+  assert.equal(RelayServers.safeParse({ ok: false, reason: 'alone' }).success, false);
+});

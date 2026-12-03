@@ -126,3 +126,9 @@ body.dragging .drop::after { opacity: 1; transform: translate(-50%, -50%) scale(
   .drop-btn { min-height: 54px; padding: 0 24px; font-size: 1.02rem }
   .sf-accept { flex: 1 1 100% }
 }
+
+/* Connection log (?debug) and the retry button in the status line */
+.sf-retry { margin-left: auto }
+.sf-debug-box { margin-top: 18px; font-size: 12px }
+.sf-debug-box summary { cursor: pointer; color: var(--muted) }
+.sf-debug { max-height: 320px; overflow: auto; background: var(--soft, #f6f6f8); border-radius: 10px; padding: 10px 12px; font: 11.5px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; word-break: break-all }

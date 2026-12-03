@@ -2,11 +2,12 @@
    accept, watch it move, save. Every name, path and thumbnail from the other side is shown as text or a checked data:
    image, never as HTML. Analytics get buckets only (protocol.countBucket/sizeBucket), never names or sizes. */
 import { $, track, strings, toast, copy } from '../kit.mjs';
-import { derive, randomId, counter, KEY_RE } from './crypto.mjs';
+import { derive, randomId, counter, seal, open, KEY_RE } from './crypto.mjs';
 import { roomLine } from './signal.mjs';
-import { PeerLink, manualOffer, manualAnswer, applyAnswer, pathOf } from './peer.mjs';
+import { PeerLink, STUN, manualOffer, manualAnswer, applyAnswer, pathOf } from './peer.mjs';
+import { pauseBefore, throughRelayOnly, shouldStartOver, MAX_TRIES } from './retry.mjs';
 import { wire, Outbox, Inbox } from './transfer.mjs';
-import { readControl, decodeFrame, buildManifest, manifestCollector, toRanges, fileKind, extOf, formatBytes, describeDevice, countBucket, sizeBucket, VERSION } from './protocol.mjs';
+import { readControl, decodeFrame, RelayServers, buildManifest, manifestCollector, toRanges, fileKind, extOf, formatBytes, describeDevice, countBucket, sizeBucket, VERSION } from './protocol.mjs';
 import { fromInput, fromDrop, fromPaste, withoutClutter, titleOf, thumbnails } from './pick.mjs';
 import { can, pickFolder, folderSink, pickZipFile, zipSink, memorySink, downloadAll } from './save.mjs';
 import { packCode, unpackCode } from './codes.mjs';
@@ -25,6 +26,10 @@ const count = (forms, n) => say(forms[rules.select(n)] ?? forms.other, { n: num.
 const size = (n) => formatBytes(n, lang);
 const next = counter();
 const base = location.origin + location.pathname;
+const query = new URLSearchParams(location.search);
+/** ?relay=1: through the relay only, from the first try (to test it); ?debug: the connection's log on the page. */
+const FORCE_RELAY = query.has('relay');
+const DEBUG = query.has('debug');
 
 /** DOM without HTML strings: text is always text. `html` only ever takes this file's own SVG icons. */
 function h(tag, props = {}, ...kids) {
@@ -135,9 +140,9 @@ function openLine(host) {
       signal: (from, data) => {
         let p = S.peers.get(from);
         if (!p && S.role === 'host') p = addPeer({ session: from, device: '', host: false });
-        p?.link?.receive(data);
+        if (p) receiveSignal(p, data);
       },
-      line: (state) => { S.lineState = state; render(); },
+      line: (state) => { S.lineState = state; debugAll('room ' + state); render(); },
       refused: (code) => { S.refused = code === 4410 ? 'taken' : 'bad'; render(); }
     }
   });
@@ -153,53 +158,155 @@ function consider(who) {
 }
 
 function newPeer(session, device) {
-  return { session, device: device || '', kind: 'computer', here: true, open: false, state: 'connecting', path: 'unknown', outs: new Map(), ins: new Map(), collector: manifestCollector(), active: null, link: null, w: null };
+  return {
+    session, device: device || '', kind: 'computer', here: true, open: false, state: 'connecting', path: 'unknown',
+    outs: new Map(), ins: new Map(), collector: manifestCollector(), active: null, link: null, w: null,
+    // The connection's tries: `tries` in all (from the second, relay only), `fails` in a row since it last worked.
+    tries: 0, fails: 0, since: Date.now(), pause: pauseBefore(0),
+    // Sealed messages in order, both ways, kept across new links; lastN refuses a replayed one.
+    lastN: 0, sendQ: Promise.resolve(), recvQ: Promise.resolve(), ready: Promise.resolve()
+  };
 }
 
 function addPeer(who) {
   const p = newPeer(who.session, who.device);
-  p.link = new PeerLink({
-    me: S.me, them: who.session, auth: S.d.auth, next, offerer: S.role === 'host',
-    send: (to, data) => S.line.send(to, data),
-    relay: () => askRelay(p),
-    onState: (state, link) => { p.state = state; p.path = link.path; if (state === 'connected' && link.path === 'relay') track('xfer_relay_used'); render(); }
-  });
-  attach(p, p.link.channel);
   S.peers.set(p.session, p);
+  p.ready = build(p);
   return p;
 }
 
-function gone(p) {
-  p.here = false;
-  p.left = true;
-  for (const o of p.outs.values()) if (['offered', 'sending', 'paused'].includes(o.box.state)) o.box.cancel();
-  for (const inc of p.ins.values()) if (inc.inbox?.state === 'receiving') { inc.byOther = true; inc.inbox.cancel(); }
-  p.link?.close();
+/** A new link to `p`, with the ICE servers asked of the room first. The old one (if any) is already closed. */
+async function build(p) {
+  const ice = await iceServers();
+  if (p.left || S.peers.get(p.session) !== p) return;
+  p.relay = ice.relay;
+  const link = new PeerLink({
+    iceServers: ice.servers, relayOnly: FORCE_RELAY || throughRelayOnly(p.tries, ice.relay),
+    offerer: S.role === 'host', polite: S.me < p.session,
+    signal: (body) => sendSignal(p, body),
+    log: DEBUG ? (text) => debug(p, text) : null,
+    onState: (state, l) => {
+      if (l !== p.link) return;
+      p.state = state;
+      p.path = l.path;
+      if (state === 'connected') { p.fails = 0; if (l.path === 'relay' && !p.relayTracked) { p.relayTracked = true; track('xfer_relay_used'); } }
+      render();
+    }
+  });
+  p.link = link;
+  p.since = Date.now();
+  p.pause = pauseBefore(p.fails);
+  attach(p, link.channel);
   render();
 }
 
-/** Relay credentials from the room: once per connection, for at most 5 GB (all that is reserved for it). */
-async function askRelay(p) {
-  const mine = S.offer?.manifest.total;
-  const bytes = Math.min(RELAY_MAX, S.role === 'host' && S.hostMode === 'send' && mine ? mine : RELAY_MAX);
-  try {
-    const res = await fetch('/free-tools/send-files/relay/' + S.d.room, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ proof: S.d.proof, session: S.me, bytes }), signal: AbortSignal.timeout(10000) });
-    if (res.status === 429) {
-      const body = await res.json().catch(() => ({}));
-      p.relayBudget = body.odnowienie ? new Date(body.odnowienie) : true;
-      return null;
-    }
-    if (!res.ok) return null;
-    const body = await res.json();
-    return Array.isArray(body.iceServers) ? body.iceServers : null;
-  } catch { return null; }
+/** Starts the connection to `p` over: try number `tries`. `tell` says so to the other side first, so it does too. */
+function rebuild(p, tries, tell) {
+  debug(p, `start over, try ${tries}`);
+  p.tries = tries;
+  if (tell) sendSignal(p, { reset: tries });
+  p.link?.close();
+  p.link = null;
+  p.open = false;
+  p.state = 'retrying';
+  p.ready = build(p);
+  render();
 }
+
+function sendSignal(p, body) {
+  p.sendQ = p.sendQ.then(async () => S.line?.send(p.session, await seal(S.d.auth, S.me, p.session, next(), JSON.stringify(body)))).catch(() => {});
+}
+
+function receiveSignal(p, sealed) {
+  p.recvQ = p.recvQ.then(async () => {
+    const body = await open(S.d.auth, p.session, S.me, sealed, p.lastN);
+    if (body === null) return; // not from this room's key, or replayed
+    p.lastN = sealed.n;
+    let data;
+    try { data = JSON.parse(body); } catch { return; }
+    if (Number.isSafeInteger(data.reset)) { if (data.reset > p.tries) rebuild(p, data.reset, false); return; }
+    await p.ready;
+    await p.link?.handle(data);
+  }).catch((e) => debug(p, 'signal: ' + (e?.message || e)));
+}
+
+/* A link that has not come up (or went down) within its pause is replaced; negotium's call-retry rules (retry.mjs). */
+function heal() {
+  if (S.role !== 'host' && S.role !== 'guest') return;
+  const now = Date.now();
+  for (const p of S.peers.values()) {
+    if (p.left || !p.link) continue;
+    const up = p.open && p.link.pc.connectionState === 'connected';
+    // Up, or nothing can be done now (the other side is away, our line is down): the clock starts again.
+    if (up || !p.here || S.lineState !== 'open') { p.since = now; continue; }
+    if (shouldStartOver({ connected: false, since: p.since, now, pause: p.pause, tries: p.fails, polite: p.link.polite })) {
+      p.fails += 1;
+      rebuild(p, p.tries + 1, true);
+    }
+  }
+}
+setInterval(heal, 2000);
+
+function tryAgain() {
+  for (const p of S.peers.values()) if (!p.left && p.fails >= MAX_TRIES) { p.fails = 0; rebuild(p, p.tries + 1, true); }
+}
+
+/* ---------- the relay ---------- */
+
+const relayUrl = () => '/free-tools/send-files/relay/' + S.d.room;
+async function askRoom(body) {
+  const res = await fetch(relayUrl(), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ proof: S.d.proof, session: S.me, ...body }), signal: AbortSignal.timeout(8000) });
+  const answer = await res.json().catch(() => ({}));
+  return { status: res.status, answer };
+}
+
+/** STUN and (when the room has a relay) TURN, kept until shortly before they expire; STUN alone when there is none. */
+async function iceServers() {
+  if (S.ice && S.ice.until - Date.now() > 5 * 60_000) return S.ice;
+  S.iceAsk ??= (async () => {
+    try {
+      const { status, answer } = await askRoom({});
+      if (status === 429) S.relayBudget = answer.odnowienie ? new Date(answer.odnowienie) : true;
+      const parsed = RelayServers.safeParse(answer);
+      if (parsed.success) { S.ice = { servers: parsed.data.iceServers, relay: true, until: parsed.data.expires }; return S.ice; }
+      debugAll(`relay servers: ${status} ${answer.reason || ''}`);
+    } catch (e) { debugAll('relay servers: ' + (e?.message || e)); }
+    return { servers: STUN, relay: false, until: 0 };
+  })().finally(() => { S.iceAsk = null; });
+  return S.iceAsk;
+}
+
+/** Before a transfer goes through the relay: its bytes are reserved (the room refuses past the budget). */
+async function allowRelay(bytes) {
+  try {
+    const { status, answer } = await askRoom({ allow: bytes });
+    if (answer.ok) return { ok: true };
+    if (status === 429) return { ok: false, why: 'relay_budget', when: answer.odnowienie || null };
+    return { ok: false, why: status === 409 && answer.reason === 'used_up' ? 'relay_limit' : 'relay_budget' };
+  } catch { return { ok: false, why: 'relay_budget' }; }
+}
+
+/* ---------- the connection log (?debug) ---------- */
+
+const log = [];
+function debug(p, text) {
+  if (!DEBUG) return;
+  log.push(((performance.now() / 1000).toFixed(1) + 's').padStart(7) + ' ' + (p ? p.session.slice(0, 4) : '----') + ' ' + text);
+  if (log.length > 300) log.splice(0, log.length - 300);
+  let pre = $('#sf-debug');
+  if (!pre) { pre = h('pre', { id: 'sf-debug', class: 'sf-debug' }); els.session.append(h('details', { class: 'sf-debug-box', open: true }, h('summary', { text: 'Connection log' }), pre)); }
+  pre.textContent = log.join('\n');
+}
+const debugAll = (text) => debug(null, text);
 
 /* ---------- a connection's messages ---------- */
 
 function attach(p, channel) {
-  p.w = wire(channel);
+  const w = wire(channel);
+  p.w = w;
+  const current = () => p.w === w;
   const opened = () => {
+    if (!current()) return;
     p.open = true;
     p.w.json({ t: 'hello', v: VERSION, device: ME.label, kind: ME.kind, ...(S.role === 'host' ? { mode: S.hostMode } : {}) });
     // After a reconnection: what was on offer or under way is announced again; the receiver resumes from where it was.
@@ -208,8 +315,8 @@ function attach(p, channel) {
     render();
   };
   if (channel.readyState === 'open') opened(); else channel.addEventListener('open', opened);
-  channel.addEventListener('close', () => { p.open = false; render(); });
-  channel.addEventListener('message', (e) => onMessage(p, e.data));
+  channel.addEventListener('close', () => { if (current()) { p.open = false; render(); } });
+  channel.addEventListener('message', (e) => { if (current()) onMessage(p, e.data); });
 }
 
 function onMessage(p, data) {
@@ -278,13 +385,20 @@ function offerTo(p) {
   box.announce(p.w);
 }
 
-function startSending(p, out, accept) {
-  if (p.path === 'relay' && out.box.manifest.total > RELAY_MAX) {
-    p.w.json({ t: 'cancel', id: out.box.manifest.id, why: 'too_big_for_relay' });
-    out.tooBig = true;
-    out.box.set('canceled');
-    return;
+async function startSending(p, out, accept) {
+  const stop = (why, extra = {}) => { p.w.json({ t: 'cancel', id: out.box.manifest.id, why }); Object.assign(out, { why }, extra); out.box.set('canceled'); };
+  // The path now, not when it connected: a link started over may have moved to the relay.
+  if (p.link) p.path = await pathOf(p.link.pc);
+  if (p.path === 'relay') {
+    const total = out.box.manifest.total;
+    if (total > RELAY_MAX) { stop('too_big_for_relay', { tooBig: true }); return; }
+    if (!out.allowed) {
+      const allowed = await allowRelay(total);
+      if (!allowed.ok) { stop(allowed.why, { when: allowed.when }); return; }
+      out.allowed = true;
+    }
   }
+  if (['canceled', 'saved'].includes(out.box.state)) return;
   out.samples = [];
   out.box.accept(p.w, accept);
   track('xfer_started', { files: countBucket(out.box.manifest.entries.length), size: sizeBucket(out.box.manifest.total), kind: p.path });
@@ -380,10 +494,21 @@ function statusText() {
 function peerText(p) {
   const device = p.device || U.connecting;
   if (p.open && p.state !== 'reconnecting') return [say(U.connected, { device }), 'ok'];
-  if (p.state === 'relaying') return [U.relaying, 'warn'];
-  if (p.state === 'no-relay') return [p.relayBudget ? say(U.relayBudget, { when: p.relayBudget instanceof Date ? p.relayBudget.toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit' }) : U.relayLater }) : U.noRelay, 'error'];
+  if (p.fails >= MAX_TRIES) return [S.relayBudget ? relayText('relay_budget', S.relayBudget) : U.cantConnect, 'error', true];
+  if (p.tries > 0 && !p.open) return [U.retrying, 'warn'];
   if (p.state === 'reconnecting' || (!p.here && !p.left)) return [U.reconnecting, 'warn'];
   return [p.device ? say(U.connectingTo, { device: p.device }) : U.connecting, ''];
+}
+
+/** Why the relay was not used, for people: too big, out of budget (and until when, if known), or used up. */
+function relayText(why, when) {
+  if (why === 'too_big_for_relay') return say(U.tooBigRelay, { size: size(RELAY_MAX) });
+  if (why === 'relay_limit') return U.relayLimit;
+  if (why === 'relay_budget') {
+    const at = when instanceof Date ? when : typeof when === 'string' ? new Date(when) : null;
+    return say(U.relayBudget, { when: at && !isNaN(at) ? at.toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit' }) : U.relayLater });
+  }
+  return '';
 }
 
 function pathBadge(p) {
@@ -396,8 +521,9 @@ function pathBadge(p) {
 
 function render() {
   if (els.sf.dataset.state === 'home') return;
-  const [text, tone] = statusText();
+  const [text, tone, retry] = statusText();
   els.status.textContent = text;
+  if (retry) els.status.append(' ', btn(U.tryAgain, null, tryAgain, 'btn btn-sm sf-retry'));
   els.status.dataset.tone = tone;
   els.status.hidden = !text;
   // Once someone is connected, the QR code steps back (it stays for more devices on the host).
@@ -535,7 +661,7 @@ function outState(o, p) {
     case 'saved': return say(U.sentTo, { device });
     case 'declined': return say(U.declined, { device });
     case 'failed': return say(U.failed, { why: U.why.read_error });
-    case 'canceled': return o.tooBig ? say(U.tooBigRelay, { size: size(RELAY_MAX) }) : o.byOther ? U.canceledByOther : U.canceled;
+    case 'canceled': return relayText(o.why, o.when) || (o.byOther ? U.canceledByOther : U.canceled);
     default: return '';
   }
 }
@@ -587,7 +713,7 @@ function incomingCard(p, inc) {
     if (!p.open) card.append(h('p', { class: 'sf-note', text: U.reconnecting }));
   } else if (state === 'saved') card.append(savedBlock(inc));
   else if (state === 'failed') card.append(h('p', { class: 'sf-note sf-error', text: say(U.failed, { why: U.why[inc.why] || U.why.write_error }) }));
-  else if (state === 'canceled') card.append(h('p', { class: 'sf-note', text: inc.byOther ? (inc.why === 'too_big_for_relay' ? say(U.tooBigRelay, { size: size(RELAY_MAX) }) : U.canceledByOther) : U.canceled }));
+  else if (state === 'canceled') card.append(h('p', { class: 'sf-note', text: inc.byOther ? relayText(inc.why) || U.canceledByOther : U.canceled }));
   return card;
 }
 

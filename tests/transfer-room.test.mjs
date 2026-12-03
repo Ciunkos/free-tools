@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { RoomCore, CLOSE, MAX_SOCKETS, MAX_MESSAGE, RATE_LIMIT, KEEP_MS, MAX_RELAYS } from '../edge/transfer-room-core.mjs';
+import { RoomCore, CLOSE, MAX_SOCKETS, MAX_MESSAGE, RATE_LIMIT, KEEP_MS, MAX_RELAYS, MAX_RELAY_BYTES } from '../edge/transfer-room-core.mjs';
 import { TRANSFER_PATH, transferRequest } from '../edge/transfer-door.mjs';
 import { Hello, RelayAsk, RelayAnswer } from '../edge/transfer-schemas.mjs';
 
@@ -106,6 +106,17 @@ test('relay credentials only for a browser in the room, with someone else there,
   assert.equal(r.core.mayRelay('G'.repeat(22), MAX_RELAYS), 'used_up');
 });
 
+test('relayed bytes are reserved per room up to MAX_RELAY_BYTES, only with both sides here', () => {
+  const r = room();
+  r.connect('H'.repeat(22), true);
+  assert.equal(r.core.mayAllow('H'.repeat(22), 0, 1e9), 'alone');
+  r.connect('G'.repeat(22));
+  assert.equal(r.core.mayAllow('Q'.repeat(22), 0, 1e9), 'not_here');
+  assert.equal(r.core.mayAllow('G'.repeat(22), 0, MAX_RELAY_BYTES), 'ok');
+  assert.equal(r.core.mayAllow('H'.repeat(22), MAX_RELAY_BYTES - 1e9, 1e9), 'ok');
+  assert.equal(r.core.mayAllow('H'.repeat(22), MAX_RELAY_BYTES - 1e9, 1e9 + 1), 'used_up');
+});
+
 test('the door takes only a WebSocket for signals and a small POST for the relay, and names the room itself', async () => {
   const room43 = 'r'.repeat(43);
   assert.deepEqual('/free-tools/send-files/signal/'.concat(room43).match(TRANSFER_PATH).slice(1), ['signal', room43]);
@@ -125,7 +136,10 @@ test('hello, relay asks and relay answers are checked', () => {
   assert.equal(Hello.safeParse(ok).success, true);
   assert.equal(Hello.safeParse({ ...ok, proof: 'short' }).success, false);
   assert.equal(Hello.safeParse({ ...ok, device: 'x'.repeat(61) }).success, false);
-  assert.equal(RelayAsk.safeParse({ proof: 'p'.repeat(43), session: 's'.repeat(22), bytes: 1.5 }).success, false);
+  assert.equal(RelayAsk.safeParse({ proof: 'p'.repeat(43), session: 's'.repeat(22) }).success, true);
+  assert.equal(RelayAsk.safeParse({ proof: 'p'.repeat(43), session: 's'.repeat(22), allow: 5e9 }).success, true);
+  assert.equal(RelayAsk.safeParse({ proof: 'p'.repeat(43), session: 's'.repeat(22), allow: 1.5 }).success, false);
+  assert.equal(RelayAsk.safeParse({ proof: 'p'.repeat(43), session: 's'.repeat(22), allow: 0 }).success, false);
   assert.equal(RelayAnswer.safeParse({ iceServers: { urls: ['turn:turn.cloudflare.com:3478?transport=udp'], username: 'u', credential: 'c' } }).success, true);
   assert.equal(RelayAnswer.safeParse({ iceServers: [{ urls: 'javascript:alert(1)' }] }).success, false);
 });

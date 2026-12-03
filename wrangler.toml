@@ -33,9 +33,9 @@ class_name = "TransferRoom"
 tag = "v1"
 new_sqlite_classes = ["TransferRoom"]
 
-# hamulec's budget gate: send-files' TURN relay credentials reserve kind 'turn' before minting (hamulec/src/registry.mjs).
-# Secrets (wrangler secret put): TURN_KEY_ID, TURN_KEY_TOKEN, a Cloudflare Realtime TURN key used only by free-tools.
-# Without them the relay is off and transfers stay direct-only.
+# hamulec's budget gate: send-files reserves kind 'turn' before minting TURN credentials and before relaying a transfer
+# (hamulec/src/registry.mjs). Secrets TURN_KEY_ID, TURN_KEY_TOKEN: negotium's Cloudflare Realtime TURN key, copied by
+# scripts/turn-secrets-from-negotium.sh. Without them the relay is off and transfers stay direct-only.
 [[services]]
 binding = "CLOUD_BUDGET"
 service = "hamulec"
