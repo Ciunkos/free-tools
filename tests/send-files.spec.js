@@ -38,6 +38,12 @@ function fixture() {
   return { root, dir, big };
 }
 
+/** The page's link, once it has one (it is made after the files are read). */
+async function linkOf(page) {
+  await expect(page.locator('#sf-url')).toHaveValue(/#k=[A-Za-z0-9_-]{43}$/, { timeout: 15000 });
+  return page.locator('#sf-url').inputValue();
+}
+
 async function pair(browser) {
   const a = await browser.newContext({ acceptDownloads: true });
   const b = await browser.newContext({ acceptDownloads: true });
@@ -55,7 +61,7 @@ test('a folder is previewed and arrives as a zip, byte for byte, without system 
   await pa.locator('#sf-folder').setInputFiles(f.dir);
   await expect(pa.locator('#sf-connect')).toBeVisible();
   await expect(pa.locator('#sf-qr svg')).toBeVisible();
-  const link = await pa.locator('#sf-url').inputValue();
+  const link = await linkOf(pa);
   expect(link).toMatch(/#k=[A-Za-z0-9_-]{43}$/);
   await expect(pa.locator('.sf-offer .sf-title')).toHaveText('project');
 
@@ -90,7 +96,7 @@ test('the receiver can leave files out', async ({ browser }) => {
   const { pa, pb, close } = await pair(browser);
   await pa.goto(URL);
   await pa.locator('#sf-files').setInputFiles([join(f.dir, 'README.md'), join(f.dir, 'src', 'app.js'), join(f.dir, 'src', 'deep', 'data.bin')]);
-  await pb.goto(await pa.locator('#sf-url').inputValue());
+  await pb.goto(await linkOf(pa));
   const card = pb.locator('.sf-incoming');
   await expect(card).toBeVisible({ timeout: 20000 });
   await card.locator('.sf-select summary').click();
@@ -111,7 +117,7 @@ test('Receive mode: the phone side sends, the computer saves the file', async ({
   await pa.locator('#sf-receive').click();
   await expect(pa.locator('#sf-connect-h')).toHaveText('Send files to this device');
   await expect(pa.locator('#sf-status')).toContainText('Waiting for files');
-  await pb.goto(await pa.locator('#sf-url').inputValue());
+  await pb.goto(await linkOf(pa));
   await expect(pb.locator('#sf-pickbar')).toBeVisible({ timeout: 20000 });
   await pb.locator('#sf-files2').setInputFiles(join(f.dir, 'README.md'));
   const card = pa.locator('.sf-incoming');
@@ -131,7 +137,7 @@ test('an offer can be declined, and the sender sees it', async ({ browser }) => 
   const { pa, pb, close } = await pair(browser);
   await pa.goto(URL);
   await pa.locator('#sf-files').setInputFiles(join(f.dir, 'README.md'));
-  await pb.goto(await pa.locator('#sf-url').inputValue());
+  await pb.goto(await linkOf(pa));
   await pb.locator('.sf-incoming .sf-decide .sf-btn-quiet').click({ timeout: 20000 });
   await expect(pa.locator('.sf-to-state')).toContainText('declined');
   await close();
@@ -144,6 +150,9 @@ test('a wrong link is refused by the room', async ({ page }) => {
 });
 
 test('no-server mode connects with codes alone and sends a file', async ({ browser }) => {
+  // Playwright's WebKit offers only a hidden .local address and no STUN one, so two of its pages on one machine have
+  // no path without a relay (Safari itself offers both); the room tests cover WebKit through the relay.
+  test.skip(browser.browserType().name() === 'webkit', 'Playwright WebKit gathers no STUN candidate');
   const f = fixture();
   const { pa, pb, errors, close } = await pair(browser);
   await pa.goto(URL);
@@ -169,26 +178,32 @@ test('no-server mode connects with codes alone and sends a file', async ({ brows
   await close();
 });
 
-test('a connection that dies mid-transfer is started over, and the transfer resumes where it was', async ({ browser }) => {
-  test.setTimeout(120000);
+for (const cut of ['both ends', 'the receiving end only']) test(`a connection that dies mid-transfer (${cut}) is started over, and the transfer resumes where it was`, async ({ browser }) => {
+  test.setTimeout(240000);
   const root = mkdtempSync(join(tmpdir(), 'send-files-'));
-  const big = Buffer.alloc(120 * 1024 * 1024);
+  // Big enough to be cut halfway; WebKit pairs here go through the real relay (internet speed), so less for them.
+  const big = Buffer.alloc((browser.browserType().name() === 'webkit' ? 12 : 120) * 1024 * 1024);
   for (let i = 0; i < big.length; i += 4096) big[i] = (i / 4096) % 251;
   writeFileSync(join(root, 'video.bin'), big);
   const { pa, pb, errors, close } = await pair(browser);
   await pa.goto(URL + '?debug');
   await pa.locator('#sf-files').setInputFiles(join(root, 'video.bin'));
-  await pb.goto((await pa.locator('#sf-url').inputValue()).replace('#', '?debug#'));
+  await pb.goto((await linkOf(pa)).replace('#', '?debug#'));
   const card = pb.locator('.sf-incoming');
-  await expect(card).toBeVisible({ timeout: 20000 });
+  await expect(card).toBeVisible({ timeout: 40000 }); // room for one start-over (WebKit goes through the relay)
   const download = pb.waitForEvent('download', { timeout: 100000 });
   await card.locator('.sf-accept').click();
   await card.locator('.sf-prog-actions button').first().click(); // pause
   await expect(pa.locator('.sf-to-state')).toContainText(/Paused/i, { timeout: 10000 });
-  // Both ends of the connection go; the rooms are still there, so the pages start over by themselves.
-  for (const p of [pa, pb]) await p.evaluate(() => window.__pcs.forEach((pc) => pc.close()));
+  // The connection goes (on one side, the other only notices it is gone); the room is still there, so the pages
+  // start over by themselves.
+  for (const p of cut === 'both ends' ? [pa, pb] : [pb]) await p.evaluate(() => window.__pcs.forEach((pc) => pc.close()));
   await expect(pb.locator('#sf-debug')).toContainText('start over', { timeout: 40000 });
-  await expect(pb.locator('#sf-status')).toContainText('Connected', { timeout: 40000 });
+  try { await expect(pb.locator('#sf-status')).toContainText('Connected', { timeout: 40000 }); } catch (e) {
+    // The connection logs of both pages, to see why it did not come back.
+    for (const [n, p] of [['A', pa], ['B', pb]]) console.log('== ' + n + ' ' + await p.locator('#sf-status').innerText() + '\n' + (await p.locator('#sf-debug').innerText()).split('\n').filter((l) => !l.includes('candidate')).join('\n'));
+    throw e;
+  }
   await card.locator('.sf-prog-actions button').first().click(); // resume
   const d = await download;
   const got = readFileSync(await d.path());
@@ -204,7 +219,7 @@ test('through the relay only, a folder arrives byte for byte, after its bytes we
   const { pa, pb, errors, close } = await pair(browser);
   await pa.goto(URL + '?relay=1&debug');
   await pa.locator('#sf-folder').setInputFiles(f.dir);
-  await pb.goto((await pa.locator('#sf-url').inputValue()).replace('#', '?relay=1&debug#'));
+  await pb.goto((await linkOf(pa)).replace('#', '?relay=1&debug#'));
   const card = pb.locator('.sf-incoming');
   await expect(card).toBeVisible({ timeout: 30000 });
   await expect(pb.locator('#sf-debug')).toContainText('path relay');
@@ -275,5 +290,18 @@ test('Nearby: tapping a device first opens the picker; "Not now" reaches the sen
   await expect(pa.locator('.toast, [role="status"]').filter({ hasText: 'said not now' }).first()).toBeVisible({ timeout: 10000 });
   await pb.locator('#sf-visible').uncheck();
   await expect(pa.locator('.sf-near-dev', { hasText: B })).toBeHidden({ timeout: 10000 });
+  await close();
+});
+
+test('a link opened in a tab that already shows the page joins the transfer (only the #fragment changes)', async ({ browser }) => {
+  const f = fixture();
+  const { pa, pb, errors, close } = await pair(browser);
+  await pa.goto(URL);
+  await pb.goto(URL);
+  await pa.locator('#sf-files').setInputFiles(join(f.dir, 'README.md'));
+  await expect(pa.locator('#sf-url')).toHaveValue(/#k=/);
+  await pb.goto(await linkOf(pa)); // same document: a hashchange, no reload
+  await expect(pb.locator('.sf-incoming .sf-title')).toHaveText('README.md', { timeout: 20000 });
+  expect(errors).toEqual([]);
   await close();
 });

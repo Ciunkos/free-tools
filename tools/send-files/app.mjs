@@ -182,13 +182,16 @@ function addPeer(who) {
 
 /** A new link to `p`, with the ICE servers asked of the room first. The old one (if any) is already closed. */
 async function build(p) {
+  // Only the newest build makes a link: a start-over during the wait for servers replaces this one.
+  const gen = (p.gen = (p.gen || 0) + 1), tries = p.tries;
   const ice = await iceServers();
-  if (p.left || S.peers.get(p.session) !== p) return;
+  if (gen !== p.gen || p.left || S.peers.get(p.session) !== p) return;
   p.relay = ice.relay;
   const link = new PeerLink({
     iceServers: ice.servers, relayOnly: FORCE_RELAY || throughRelayOnly(p.tries, ice.relay),
     offerer: S.role === 'host', polite: S.me < p.session,
-    signal: (body) => sendSignal(p, body),
+    // Every message says which try it belongs to, so the other side drops what an old link of ours still sends.
+    signal: (body) => sendSignal(p, { ...body, g: tries }),
     log: DEBUG ? (text) => debug(p, text) : null,
     onState: (state, l) => {
       if (l !== p.link) return;
@@ -230,6 +233,10 @@ function receiveSignal(p, sealed) {
     let data;
     try { data = JSON.parse(body); } catch { return; }
     if (Number.isSafeInteger(data.reset)) { if (data.reset > p.tries) rebuild(p, data.reset, false); return; }
+    // From an older try of the other side: stale. From a newer one: it started over without us hearing it, so do too.
+    const g = Number.isSafeInteger(data.g) ? data.g : 0;
+    if (g < p.tries) { debug(p, 'dropped a message of try ' + g); return; }
+    if (g > p.tries) rebuild(p, g, false);
     await p.ready;
     await p.link?.handle(data);
   }).catch((e) => debug(p, 'signal: ' + (e?.message || e)));
@@ -397,7 +404,8 @@ async function startSending(p, out, accept) {
   if (p.path === 'relay') {
     const total = out.box.manifest.total;
     if (total > RELAY_MAX) { stop('too_big_for_relay', { tooBig: true }); return; }
-    if (!out.allowed) {
+    // Nothing but empty files: nothing to reserve (the room takes at least one byte).
+    if (!out.allowed && total > 0) {
       const allowed = await allowRelay(total);
       if (!allowed.ok) { stop(allowed.why, { when: allowed.when }); return; }
       out.allowed = true;
@@ -1033,7 +1041,8 @@ function tapNearby(peer) {
   NEAR.target = peer;
   $('#sf-files').click();
 }
-$('#sf-files').addEventListener('cancel', () => { NEAR.target = null; });
+// A picker closed without files forgets the device. Not at once: Firefox sends 'cancel' just before 'change' too.
+$('#sf-files').addEventListener('cancel', () => setTimeout(() => { if (!S.role) NEAR.target = null; }, 1000));
 
 function invite(peer) {
   const m = S.offer.manifest;
@@ -1051,6 +1060,7 @@ function onNearby(from, data) {
     N.cardH.textContent = say(U.inviteH, { name: from.name });
     N.cardP.textContent = [data.title, count(U.files, data.files), size(data.size), say(U.inviteFrom, { device: from.device })].join(' · ');
     N.card.hidden = false;
+    document.title = '(1) ' + TITLE;
     clearTimeout(NEAR.timer);
     NEAR.timer = setTimeout(hideInvite, 120_000);
     $('#sf-invite-yes').focus({ preventScroll: true });
@@ -1062,7 +1072,9 @@ function onNearby(from, data) {
   } else if (data.t === 'withdraw' && NEAR.invite?.from.id === from.id) hideInvite();
 }
 
-function hideInvite() { N.card.hidden = true; NEAR.invite = null; clearTimeout(NEAR.timer); }
+function hideInvite() { N.card.hidden = true; NEAR.invite = null; clearTimeout(NEAR.timer); document.title = TITLE; }
+const TITLE = document.title;
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && NEAR.invite) $('#sf-invite-no').click(); });
 
 $('#sf-invite-yes').addEventListener('click', () => {
   const inv = NEAR.invite;
@@ -1094,6 +1106,12 @@ N.visible.addEventListener('change', () => {
 /* ---------- start ---------- */
 
 startNearby();
+// A link opened in a tab that already shows this page only changes the #fragment: no reload, so it is taken here.
+addEventListener('hashchange', () => {
+  const k = new URLSearchParams(location.hash.slice(1)).get('k') || '';
+  if (!KEY_RE.test(k) || k === S.key || (S.d && S.d.key === k)) return;
+  if (S.role) location.reload(); else startGuest(k);
+});
 const hash = new URLSearchParams(location.hash.slice(1));
 if (KEY_RE.test(hash.get('k') || '')) startGuest(hash.get('k'));
 else if (hash.get('c')) {
