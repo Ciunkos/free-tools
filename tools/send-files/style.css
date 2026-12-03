@@ -191,3 +191,37 @@ body.dragging .drop::after { opacity: 1; transform: translate(-50%, -50%) scale(
 .sf-problems summary { cursor: pointer; font-weight: 600; color: var(--ink) }
 .sf-problems ul { margin: 6px 0 0; padding-left: 18px; max-height: 240px; overflow: auto }
 .sf-problem-path { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .85em; overflow-wrap: anywhere }
+
+/* Polish pass */
+.drop input[type="checkbox"] { accent-color: var(--sf) }
+.sf-status .sf-badge { margin-left: 2px }
+.sf-peer-dev { color: var(--muted); font-size: .82rem }
+.sf-foot { display: flex; flex-direction: column; align-items: center; gap: 14px }
+/* Once a transfer is under way the preview is a reminder of what it is: smaller, below the progress. */
+.sf-grid.is-compact { grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 8px; margin: 16px 0 0 }
+.sf-grid.is-compact .sf-tile { padding: 8px 4px; background: transparent }
+.sf-grid.is-compact .sf-thumb { width: 44px; height: 44px; border-radius: 6px }
+.sf-grid.is-compact .sf-ficon { width: 36px; height: 44px }
+.sf-grid.is-compact .sf-tname { font-size: .72rem; font-weight: 500; color: var(--muted) }
+.sf-grid.is-compact .sf-tsize { display: none }
+.sf-grid.is-compact .sf-more { font-size: .75rem }
+/* Sending more after a transfer: an option, not the next step. */
+.sf-pickbar.is-quiet { padding: 16px 22px; box-shadow: none; background: transparent; border-style: dashed }
+.sf-pickbar.is-quiet .sf-h { font-size: 1rem; color: var(--ink2) }
+.sf-pickbar.is-quiet .drop-btn { min-height: 42px; padding: 0 18px; font-size: .95rem; background: var(--surface); color: var(--ink); border: 1px solid var(--line); box-shadow: none }
+.sf-pickbar.is-quiet .drop-btn svg { color: var(--sf) }
+.sf-invite-p strong { color: var(--ink); font-weight: 650 }
+.sf-invite-d { margin: 4px 0 0; color: var(--muted); font-size: .8rem }
+.sf-invite .btn-primary:focus-visible { outline: 3px solid color-mix(in srgb, var(--sf) 45%, transparent); outline-offset: 2px }
+/* On a phone the invitation is a sheet with two thumb-sized answers. */
+@media (max-width: 520px) {
+  .sf-invite { bottom: 0; width: 100%; border-radius: 22px 22px 0 0; padding: 20px 18px calc(16px + env(safe-area-inset-bottom)); border-bottom: 0 }
+  .sf-invite-actions { display: grid; grid-template-columns: 1fr 1.4fr }
+  .sf-invite-actions .btn { min-height: 48px; justify-content: center; font-size: 1rem }
+}
+.sf-to-done { display: flex; align-items: center; gap: 8px; color: #15803d; font-weight: 700 }
+.sf-to-done svg { width: 20px; height: 20px; flex: none }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .sf-to-done { color: #4ade80 } }
+.sf-took { margin-top: 2px; font-variant-numeric: tabular-nums }
+.sf-to-h.sf-to-done { justify-content: flex-start }
+.sf-grid.is-compact .sf-more { font-size: .9rem; color: var(--muted) }

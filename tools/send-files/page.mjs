@@ -37,19 +37,19 @@ const C = {
       relayBudget: 'The relay is not available right now ({when}). Put both devices on the same Wi-Fi and try again.',
       relayLimit: 'This link has used up its relay allowance. Put both devices on the same Wi-Fi, or start a new link.',
       relayLater: 'later', tooBigRelay: 'Over a relay, at most {size} can be sent. Put both devices on the same network for bigger transfers.',
-      hostGone: 'The other device closed the page or lost its connection.', hostAway: 'The other device is not here yet. Ask them to keep the page open.',
+      hostGone: '{device} closed the page. To get the files, ask for them to be sent again.', hostAway: 'Nobody is sending on this link right now. Is the page still open on the other device? An old link needs a new one.',
       badLink: 'This link does not work. Ask for a new one.', taken: 'This link is already open as the sender in another tab.',
       connected: 'Connected to {device}', path: { lan: 'Same network', direct: 'Direct', relay: 'Relayed', unknown: 'Connected' },
       pathTitle: { lan: 'Both devices are on the same network: the fastest way.', direct: 'Directly across the internet.', relay: 'Through a relay server, still encrypted end to end.', unknown: '' },
-      sending: 'You are sending', addMore: 'Add files', remove: 'Remove', nothing: 'Nothing picked yet.',
+      sending: 'You are sending', sentK: 'Sent', addMore: 'Add files', remove: 'Remove', nothing: 'Nothing picked yet.',
       items: { one: '{n} item', other: '{n} items' }, files: { one: '{n} file', other: '{n} files' }, folders: { one: '{n} folder', other: '{n} folders' },
-      offerFrom: '{device} wants to send you', accept: 'Accept and save', decline: 'Decline', saveAs: 'Save as',
+      offerFrom: '{device} wants to send you', fromDevice: 'From {device}', doneIn: '{size} in {time}', accept: 'Accept and save', decline: 'Decline', saveAs: 'Save as',
       nearbyH: 'Devices nearby', nearbyTap: 'Tap one to send it files.', nearbyTapSession: 'Or send straight to a device nearby:',
       nearbyEmpty: 'Open this page on another device on the same Wi-Fi and it shows up here.',
       nearbyCrowded: 'Too many devices on this network to list them. Use the link or the QR code.',
       nearbyOff: 'Devices nearby cannot be listed right now. Use the link or the QR code.',
       listComing: 'Getting the list of files…', listBad: 'The list of files from {device} could not be read. Ask for the files to be picked again.', nearbyName: 'Your name here', nearbyYou: 'You appear as', nearbyPickH: 'What should go to {name}?', nearbyPickHint: 'Or drop files here, or paste a screenshot.', nearbyVisible: 'Visible to devices on this network',
-      inviteH: '{name} wants to send you files', inviteFrom: '{device} nearby', inviteShow: 'Show the files', inviteDecline: 'Not now',
+      inviteH: '{name} wants to send you files', inviteFrom: 'From {device}, on this network', waitingFor: 'Waiting for {name} to accept…', saidNotNow: '{name} said not now.', inviteShow: 'Show the files', inviteDecline: 'Not now',
       invited: 'Asked', inviteDeclined: '{name} said not now.', inviteGone: '{name} is no longer nearby.',
       nameAdj: ['Blue', 'Green', 'Golden', 'Silver', 'Red', 'Quiet', 'Swift', 'Clever', 'Happy', 'Brave', 'Wise', 'Bold'],
       nameNoun: ['Fox', 'Wolf', 'Hedgehog', 'Cat', 'Badger', 'Beaver', 'Eagle', 'Bison', 'Moose', 'Boar', 'Owl', 'Hare'],
@@ -64,12 +64,12 @@ const C = {
       sentTo: 'Sent to {device}', savedAll: 'Saved', savedFolder: 'Saved into {name}', savedZip: 'Saved {name}',
       declined: '{device} declined.', canceledByOther: 'The other device cancelled.', canceled: 'Cancelled.',
       failed: 'The transfer stopped: {why}', why: { read_error: 'a file could not be read on the sending device', write_error: 'a file could not be written', disk_full: 'the disk is full', no_permission: 'no permission to write there', folder_gone: 'the folder is gone (moved or deleted?)' },
-      failedFile: 'File: {path} ({error})',
+      failedFile: 'File: {path} ({error})', tryElsewhere: 'Save somewhere else', otherDevice: 'The other device', theyCouldNotSave: '{device} could not save it: {why}. They can pick another place.', peerGone: '{device} left: the page was closed or the device went to sleep. If it opens the link again, the transfer picks up where it stopped.',
       relaySlow: 'Through the relay, so only as fast as the slower internet upload. On one Wi-Fi a direct connection is many times faster: check that both devices are on the same network (not a guest one) and that no VPN is on, then start over.',
       problemsH: '{n} files are not as sent', problemRenamed: 'saved as {as} (this browser does not write that name)', problemSkipped: 'not saved: the browser blocked it ({error})',
       download: 'Download', downloadAll: 'Download all', shareFiles: 'Save or share', openFolder: 'Find it in the folder you picked.',
       sendBack: 'Send something back', sendTo: 'Send files to {device}', chooseToSend: 'Pick files to send',
-      newTransfer: 'Start over', leaveWarn: 'Leaving this page stops the transfer.',
+      newTransfer: 'Start over', addDevice: 'Add another device', leaveWarn: 'Leaving this page stops the transfer.',
       peers: 'Connected devices', you: 'This device',
       manualH: 'Connect without a server', manualP: 'Two codes instead of a link: this device makes one, the other answers with its own. Nothing passes through any server.',
       makeCode: 'Make a code', haveCode: 'I have a code', makingCode: 'Making the code…',
@@ -151,21 +151,21 @@ const C = {
       relayBudget: 'Przekaźnik jest teraz niedostępny ({when}). Podłącz oba urządzenia do tego samego Wi-Fi i spróbuj ponownie.',
       relayLimit: 'Ten link wykorzystał limit przekaźnika. Podłącz oba urządzenia do tego samego Wi-Fi albo utwórz nowy link.',
       relayLater: 'później', tooBigRelay: 'Przez przekaźnik można wysłać najwyżej {size}. Większe przesyłanie zrób w jednej sieci.',
-      hostGone: 'Drugie urządzenie zamknęło stronę albo straciło połączenie.', hostAway: 'Drugiego urządzenia jeszcze tu nie ma. Poproś, żeby nie zamykało strony.',
+      hostGone: '{device} zamknęło stronę. Aby dostać pliki, poproś o ponowne wysłanie.', hostAway: 'Nikt teraz nie wysyła pod tym linkiem. Czy strona jest wciąż otwarta na drugim urządzeniu? Stary link trzeba zastąpić nowym.',
       badLink: 'Ten link nie działa. Poproś o nowy.', taken: 'Ten link jest już otwarty jako nadawca w innej karcie.',
       connected: 'Połączono z: {device}', path: { lan: 'Ta sama sieć', direct: 'Bezpośrednio', relay: 'Przez przekaźnik', unknown: 'Połączono' },
       pathTitle: { lan: 'Oba urządzenia są w tej samej sieci: najszybciej, jak się da.', direct: 'Bezpośrednio przez internet.', relay: 'Przez serwer pośredniczący, nadal szyfrowane od końca do końca.', unknown: '' },
-      sending: 'Wysyłasz', addMore: 'Dodaj pliki', remove: 'Usuń', nothing: 'Nic jeszcze nie wybrano.',
+      sending: 'Wysyłasz', sentK: 'Wysłane', addMore: 'Dodaj pliki', remove: 'Usuń', nothing: 'Nic jeszcze nie wybrano.',
       items: { one: '{n} element', few: '{n} elementy', many: '{n} elementów', other: '{n} elementu' },
       files: { one: '{n} plik', few: '{n} pliki', many: '{n} plików', other: '{n} pliku' },
       folders: { one: '{n} folder', few: '{n} foldery', many: '{n} folderów', other: '{n} folderu' },
-      offerFrom: '{device} chce Ci wysłać', accept: 'Akceptuj i zapisz', decline: 'Odrzuć', saveAs: 'Zapisz jako',
+      offerFrom: '{device} chce Ci wysłać', fromDevice: 'Od: {device}', doneIn: '{size} w {time}', accept: 'Akceptuj i zapisz', decline: 'Odrzuć', saveAs: 'Zapisz jako',
       nearbyH: 'Urządzenia w pobliżu', nearbyTap: 'Stuknij jedno, żeby wysłać mu pliki.', nearbyTapSession: 'Albo wyślij prosto na urządzenie w pobliżu:',
       nearbyEmpty: 'Otwórz tę stronę na innym urządzeniu w tym samym Wi-Fi, a pojawi się tutaj.',
       nearbyCrowded: 'W tej sieci jest za dużo urządzeń, żeby je pokazać. Użyj linku albo kodu QR.',
       nearbyOff: 'Nie da się teraz pokazać urządzeń w pobliżu. Użyj linku albo kodu QR.',
       listComing: 'Pobieram listę plików…', listBad: 'Nie udało się odczytać listy plików z: {device}. Poproś o ponowne wybranie plików.', nearbyName: 'Twoja nazwa tutaj', nearbyYou: 'Twoja nazwa:', nearbyPickH: 'Co wysłać do: {name}?', nearbyPickHint: 'Albo upuść tu pliki lub wklej zrzut ekranu.', nearbyVisible: 'Widoczne dla urządzeń w tej sieci',
-      inviteH: '{name} chce Ci wysłać pliki', inviteFrom: '{device} w pobliżu', inviteShow: 'Pokaż pliki', inviteDecline: 'Nie teraz',
+      inviteH: '{name} chce Ci wysłać pliki', inviteFrom: 'Z urządzenia {device} w tej sieci', waitingFor: 'Czekam, aż {name} przyjmie…', saidNotNow: '{name}: nie teraz.', inviteShow: 'Pokaż pliki', inviteDecline: 'Nie teraz',
       invited: 'Zapytano', inviteDeclined: '{name}: nie teraz.', inviteGone: '{name} nie ma już w pobliżu.',
       nameAdj: ['Niebieski', 'Zielony', 'Złoty', 'Srebrny', 'Rudy', 'Cichy', 'Szybki', 'Bystry', 'Wesoły', 'Śmiały', 'Mądry', 'Dzielny'],
       nameNoun: ['Lis', 'Wilk', 'Jeż', 'Kot', 'Borsuk', 'Bóbr', 'Orzeł', 'Żubr', 'Łoś', 'Dzik', 'Puchacz', 'Zając'],
@@ -180,12 +180,12 @@ const C = {
       sentTo: 'Wysłano do: {device}', savedAll: 'Zapisano', savedFolder: 'Zapisano w folderze {name}', savedZip: 'Zapisano {name}',
       declined: '{device} odrzuca.', canceledByOther: 'Drugie urządzenie anulowało.', canceled: 'Anulowano.',
       failed: 'Przesyłanie przerwane: {why}', why: { read_error: 'nie udało się odczytać pliku na urządzeniu wysyłającym', write_error: 'nie udało się zapisać pliku', disk_full: 'brak miejsca na dysku', no_permission: 'brak zgody na zapis w tym miejscu', folder_gone: 'folderu już nie ma (przeniesiony albo usunięty?)' },
-      failedFile: 'Plik: {path} ({error})',
+      failedFile: 'Plik: {path} ({error})', tryElsewhere: 'Zapisz gdzie indziej', otherDevice: 'Drugie urządzenie', theyCouldNotSave: '{device} nie może tego zapisać: {why}. Może wybrać inne miejsce.', peerGone: '{device} wyszło: strona została zamknięta albo urządzenie usnęło. Jeśli otworzy link ponownie, przesyłanie ruszy od miejsca, w którym stanęło.',
       relaySlow: 'Przez przekaźnik, więc tylko tak szybko, jak pozwala wolniejsze łącze w górę. W jednej sieci Wi-Fi połączenie bezpośrednie jest wielokrotnie szybsze: sprawdź, czy oba urządzenia są w tej samej sieci (nie w sieci dla gości) i czy VPN jest wyłączony, potem zacznij od nowa.',
       problemsH: 'Plików innych niż wysłane: {n}', problemRenamed: 'zapisany jako {as} (ta przeglądarka nie zapisuje takiej nazwy)', problemSkipped: 'niezapisany: przeglądarka go zablokowała ({error})',
       download: 'Pobierz', downloadAll: 'Pobierz wszystkie', shareFiles: 'Zapisz lub udostępnij', openFolder: 'Znajdziesz je w wybranym folderze.',
       sendBack: 'Wyślij coś z powrotem', sendTo: 'Wyślij pliki do: {device}', chooseToSend: 'Wybierz pliki do wysłania',
-      newTransfer: 'Zacznij od nowa', leaveWarn: 'Opuszczenie strony zatrzyma przesyłanie.',
+      newTransfer: 'Zacznij od nowa', addDevice: 'Dodaj kolejne urządzenie', leaveWarn: 'Opuszczenie strony zatrzyma przesyłanie.',
       peers: 'Połączone urządzenia', you: 'To urządzenie',
       manualH: 'Połączenie bez serwera', manualP: 'Dwa kody zamiast linku: to urządzenie tworzy jeden, drugie odpowiada swoim. Nic nie przechodzi przez żaden serwer.',
       makeCode: 'Utwórz kod', haveCode: 'Mam kod', makingCode: 'Tworzę kod…',
@@ -248,7 +248,7 @@ function surface(lang, T, U, paths) {
 <section class="drop sf" id="sf" data-state="home" data-drop-text="${esc(U.dropHere)}" aria-labelledby="drop-h">
   <div class="sf-invite" id="sf-invite" role="alertdialog" aria-labelledby="sf-invite-h" aria-describedby="sf-invite-p" hidden>
     <div class="sf-invite-icon" id="sf-invite-icon" aria-hidden="true"></div>
-    <div class="sf-invite-body"><p class="sf-invite-h" id="sf-invite-h"></p><p class="sf-invite-p" id="sf-invite-p"></p></div>
+    <div class="sf-invite-body"><p class="sf-invite-h" id="sf-invite-h"></p><p class="sf-invite-p" id="sf-invite-p"></p><p class="sf-invite-d" id="sf-invite-d"></p></div>
     <div class="sf-invite-actions"><button type="button" class="btn btn-sm sf-btn-quiet" id="sf-invite-no">${esc(U.inviteDecline)}</button><button type="button" class="btn btn-sm btn-primary" id="sf-invite-yes">${esc(U.inviteShow)}</button></div>
   </div>
   <div class="drop-top"><a href="/${HUB[lang]}" class="drop-crumb">ciunkos.com<span aria-hidden="true"> / </span>${esc(HUB_NAME[lang])}</a><a class="drop-lang" href="/${paths[inny]}" hreflang="${inny}" lang="${inny}" data-track="lang_switched" data-to="${inny}">${inny === 'pl' ? 'Polski' : 'English'}</a></div>
@@ -305,7 +305,7 @@ function surface(lang, T, U, paths) {
           <label class="drop-btn drop-btn-sm drop-btn-alt sf-folder-btn" for="sf-folder2">${GLYPH.folder}<span>${esc(U.chooseFolder)}</span></label><input type="file" id="sf-folder2" class="sr" webkitdirectory aria-label="${esc(U.chooseFolder)}">
         </div>
       </div>
-      <p class="sf-foot"><a class="sf-link" id="sf-new" href="/${paths[lang]}">${esc(U.newTransfer)}</a></p>
+      <p class="sf-foot"><button type="button" class="sf-chip" id="sf-more" hidden>${GLYPH.qr}<span>${esc(U.addDevice)}</span></button><a class="sf-link" id="sf-new" href="/${paths[lang]}">${esc(U.newTransfer)}</a></p>
     </div>
     <div class="sf-session sf-manual" id="sf-manual-panel" hidden>
       <div class="sf-card">

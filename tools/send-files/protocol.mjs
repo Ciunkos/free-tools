@@ -184,7 +184,7 @@ export function manifestCollector() {
 const offerId = z.string().check(z.regex(/^[A-Za-z0-9_-]{22}$/));
 const ranges = z.array(z.tuple([z.int().check(z.gte(0)), z.int().check(z.gte(0))])).check(z.maxLength(10_000));
 export const Control = z.discriminatedUnion('t', [
-  z.object({ t: z.literal('hello'), v: z.int(), device: z.string().check(z.maxLength(60)), kind: z.oneOf(['phone', 'tablet', 'computer']), mode: z.optional(z.oneOf(['send', 'receive'])) }),
+  z.object({ t: z.literal('hello'), v: z.int(), device: z.string().check(z.maxLength(60)), name: z.optional(z.string().check(z.maxLength(40))), kind: z.oneOf(['phone', 'tablet', 'computer']), mode: z.optional(z.oneOf(['send', 'receive'])) }),
   z.object({ t: z.literal('manifest'), id: offerId, part: z.int().check(z.gte(0), z.lte(MAX_PARTS)), parts: z.int().check(z.gte(1), z.lte(MAX_PARTS)), z: z.optional(z.literal(1)), text: z.string().check(z.maxLength(PART)) }),
   // Ahead of the list (which a big folder takes a moment to send): what is coming, for the card meanwhile.
   z.object({ t: z.literal('summary'), id: offerId, name: z.string().check(z.maxLength(200)), files: z.int().check(z.gte(1), z.lte(MAX_ENTRIES)), total: z.int().check(z.gte(0)) }),

@@ -56,6 +56,7 @@ function btn(label, icon, onclick, cls = 'btn btn-sm') {
 function duration(s) {
   if (!Number.isFinite(s) || s < 0) return '';
   if (s < 60) return Math.max(1, Math.round(s)) + ' s';
+  if (s < 600) { const m = Math.floor(s / 60), r = Math.round(s % 60); return r ? `${m} min ${r} s` : `${m} min`; }
   if (s < 3600) return Math.round(s / 60) + ' min';
   return Math.floor(s / 3600) + ' h ' + Math.round((s % 3600) / 60) + ' min';
 }
@@ -78,8 +79,9 @@ const S = {
 const els = {
   sf: $('#sf'), home: $('#sf-home'), session: $('#sf-session'), connect: $('#sf-connect'), qr: $('#sf-qr'), url: $('#sf-url'),
   status: $('#sf-status'), peers: $('#sf-peers'), out: $('#sf-out'), in: $('#sf-in'), pickbar: $('#sf-pickbar'), pickbarH: $('#sf-pickbar-h'),
-  manual: $('#sf-manual-panel')
+  manual: $('#sf-manual-panel'), more: $('#sf-more')
 };
+els.more.addEventListener('click', () => { S.moreOpen = true; render(); els.connect.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); $('#sf-copy').focus({ preventScroll: true }); });
 
 function show(state) {
   els.sf.dataset.state = state;
@@ -141,8 +143,8 @@ function openLine(host) {
     on: {
       welcome: (peers) => { for (const who of peers) consider(who); render(); },
       joined: (who) => { consider(who); render(); },
-      away: (session) => { const p = S.peers.get(session); if (p) { p.here = false; render(); } },
-      left: (session) => { const p = S.peers.get(session); if (p) gone(p); },
+      away: (session) => { debugAll('room: ' + session.slice(0, 4) + ' away'); const p = S.peers.get(session); if (p) { p.here = false; p.awaySince = Date.now(); render(); for (const ms of [GONE_MS, AWAY_MS]) setTimeout(render, ms + 100); } },
+      left: (session) => { debugAll('room: ' + session.slice(0, 4) + ' left'); const p = S.peers.get(session); if (p) gone(p); },
       signal: (from, data) => {
         let p = S.peers.get(from);
         if (!p && S.role === 'host') p = addPeer({ session: from, device: '', host: false });
@@ -154,12 +156,23 @@ function openLine(host) {
   });
 }
 
+/** The room says this page left for good (it closed, or said goodbye): what was under way with it stops. */
+function gone(p) {
+  p.here = false;
+  p.left = true;
+  for (const o of p.outs.values()) if (['offered', 'sending', 'paused'].includes(o.box.state)) o.box.cancel();
+  for (const inc of p.ins.values()) if (inc.inbox?.state === 'receiving') { inc.byOther = true; inc.inbox.cancel(); }
+  try { p.link?.close(); } catch { /* closed */ }
+  p.open = false;
+  render();
+}
+
 /** The host connects to every guest; a guest only to the host. */
 function consider(who) {
   if (S.role === 'host' ? who.host : !who.host) return;
   if (who.host) { S.hostSeen = true; S.hostAway = false; }
   const p = S.peers.get(who.session);
-  if (p) { p.here = true; p.device ||= who.device; return; }
+  if (p) { p.here = true; p.awaySince = 0; p.device ||= who.device; return; }
   addPeer(who);
 }
 
@@ -321,7 +334,7 @@ function attach(p, channel) {
   const opened = () => {
     if (!current()) return;
     p.open = true;
-    p.w.json({ t: 'hello', v: VERSION, device: ME.label, kind: ME.kind, ...(S.role === 'host' ? { mode: S.hostMode } : {}) });
+    p.w.json({ t: 'hello', v: VERSION, device: ME.label, name: myName(), kind: ME.kind, ...(S.role === 'host' ? { mode: S.hostMode } : {}) });
     // After a reconnection: what was on offer or under way is announced again; the receiver resumes from where it was.
     for (const o of p.outs.values()) if (['offered', 'sending', 'paused'].includes(o.box.state)) o.box.announce(p.w);
     offerTo(p);
@@ -343,7 +356,7 @@ function onMessage(p, data) {
   const out = 'id' in m ? p.outs.get(m.id) : null;
   const inc = 'id' in m ? p.ins.get(m.id) : null;
   switch (m.t) {
-    case 'hello': p.device = m.device || p.device; p.kind = m.kind; p.mode = m.mode; break;
+    case 'hello': p.device = m.device || p.device; p.name = m.name?.trim() || p.name; p.kind = m.kind; p.mode = m.mode; break;
     case 'summary': if (!inc) p.coming = m; break;
     case 'manifest': {
       const whole = p.collector.add(m);
@@ -363,7 +376,11 @@ function onMessage(p, data) {
     case 'pause': out?.box.pause(); if (inc) inc.pausedByOther = true; break;
     case 'resume': out?.box.resume(); if (inc) inc.pausedByOther = false; break;
     case 'cancel':
-      if (out && !['saved', 'canceled'].includes(out.box.state)) { out.byOther = true; out.why = m.why; out.box.cancel(); }
+      if (out && !['saved', 'canceled'].includes(out.box.state)) {
+        out.byOther = true; out.why = m.why; out.box.cancel();
+        // They could not write it (a full disk, a folder gone): the offer stands, they can pick another place.
+        if (WRITE_WHYS.includes(m.why)) { out.couldNotSave = m.why; out.box.set('offered'); }
+      }
       if (inc) { inc.byOther = true; inc.why = m.why; if (inc.inbox) inc.inbox.cancel(); else inc.withdrawn = true; }
       break;
     case 'withdraw': if (inc && !inc.inbox) inc.withdrawn = true; if (p.coming?.id === m.id) p.coming = null; break;
@@ -431,6 +448,8 @@ async function startSending(p, out, accept) {
   }
   if (['canceled', 'saved'].includes(out.box.state)) return;
   out.samples = [];
+  out.startedAt = Date.now();
+  out.couldNotSave = null; out.byOther = false; out.why = null;
   out.box.accept(p.w, accept);
   track('xfer_started', { files: countBucket(out.box.manifest.entries.length), size: sizeBucket(out.box.manifest.total), kind: p.path });
 }
@@ -464,6 +483,7 @@ async function accept(p, inc) {
     return;
   }
   inc.samples = [];
+  inc.startedAt = Date.now();
   inc.inbox = new Inbox(man, sink, {
     onProgress: schedule,
     onState: (state) => {
@@ -509,6 +529,8 @@ async function keepAwake() {
   if (!want && lock) { lock.release().catch(() => {}); lock = null; }
 }
 document.addEventListener('visibilitychange', keepAwake);
+// Closing the page (not putting it in the back/forward cache): the others hear it left at once, not after a timeout.
+addEventListener('pagehide', (e) => { if (e.persisted) return; try { S.line?.leave(); } catch { /* gone */ } try { NEAR.line?.close(); } catch { /* gone */ } });
 addEventListener('beforeunload', (e) => {
   const sharing = S.role === 'host' && [...S.peers.values()].some((p) => p.open);
   if (busy() || sharing) { e.preventDefault(); e.returnValue = U.leaveWarn; }
@@ -525,23 +547,45 @@ function statusText() {
   const peers = [...S.peers.values()];
   if (S.role === 'guest') {
     const host = peers.find((p) => !p.left);
-    if (!host) return peers.some((p) => p.left) ? [U.hostGone, 'error'] : S.hostAway ? [U.hostAway, 'warn'] : [U.connecting, ''];
+    const left = peers.find((p) => p.left);
+    if (!host) return left ? [say(U.hostGone, { device: who(left) || U.otherDevice }), 'error'] : S.hostAway ? [U.hostAway, 'warn'] : [U.connecting, ''];
     return peerText(host);
   }
   if (S.role === 'manual') { const p = peers[0]; return p ? (p.state === 'lost' ? [U.manualLost, 'error'] : peerText(p)) : ['', '']; }
   const live = peers.filter((p) => !p.left);
-  if (!live.length) return [S.lineState === 'reconnecting' ? U.reconnecting : S.hostMode === 'receive' ? U.waitingReceive : U.waiting, ''];
+  if (!live.length) {
+    if (S.lineState === 'reconnecting') return [U.reconnecting, ''];
+    // Sent to someone nearby: it is their move, by name.
+    const asked = NEAR.peers.filter((x) => NEAR.asked.get(x.id) === 'waiting');
+    if (asked.length === 1) return [say(U.waitingFor, { name: asked[0].name }), ''];
+    const no = NEAR.peers.filter((x) => NEAR.asked.get(x.id) === 'declined');
+    if (no.length === 1 && !asked.length) return [say(U.saidNotNow, { name: no[0].name }), 'warn'];
+    return [S.hostMode === 'receive' ? U.waitingReceive : U.waiting, ''];
+  }
   if (live.length === 1) return peerText(live[0]);
   return ['', ''];
 }
 
+/** What a person calls the other device: its name here ("Teal Otter"), else its kind ("iPhone · Safari"). */
+const who = (p) => p.name || p.device || '';
+
+/** Away from the room this long, while the direct line is down too: the page is closed (or the phone asleep). Away
+    this long with the direct line still up is the same: the line will fail soon, its checks just take a while. */
+const GONE_MS = 8_000, AWAY_MS = 30_000;
+const isGone = (p) => {
+  if (p.left) return true;
+  const away = !p.here && p.awaySince ? Date.now() - p.awaySince : 0;
+  return away > AWAY_MS || (away > GONE_MS && !(p.open && p.state === 'connected'));
+};
+
 function peerText(p) {
-  const device = p.device || U.connecting;
+  const device = who(p) || U.connecting;
+  if (isGone(p)) return [say(U.peerGone, { device: who(p) || U.otherDevice }), 'error'];
   if (p.open && p.state !== 'reconnecting') return [say(U.connected, { device }), 'ok'];
   if (p.fails >= MAX_TRIES) return [S.relayBudget ? relayText('relay_budget', S.relayBudget) : U.cantConnect, 'error', true];
   if (p.tries > 0 && !p.open) return [U.retrying, 'warn'];
   if (p.state === 'reconnecting' || (!p.here && !p.left)) return [U.reconnecting, 'warn'];
-  return [p.device ? say(U.connectingTo, { device: p.device }) : U.connecting, ''];
+  return [who(p) ? say(U.connectingTo, { device: who(p) }) : U.connecting, ''];
 }
 
 /** Why the relay was not used, for people: too big, out of budget (and until when, if known), or used up. */
@@ -570,9 +614,19 @@ function render() {
   if (retry) els.status.append(' ', btn(U.tryAgain, null, tryAgain, 'btn btn-sm sf-retry'));
   els.status.dataset.tone = tone;
   els.status.hidden = !text;
-  // Once someone is connected, the QR code steps back (it stays for more devices on the host).
-  els.connect.classList.toggle('is-small', [...S.peers.values()].some((p) => p.open));
-  renderPeers();
+  // One device connected: its name and path in one line, no list below it.
+  const live = [...S.peers.values()].filter((p) => !p.left);
+  const solo = live.length === 1 && live[0].open && tone === 'ok';
+  if (solo) { const b = pathBadge(live[0]); if (b) els.status.append(b); }
+  // Once someone is connected, the link and QR code fold away behind "Add another device" (the host can send to more).
+  const someone = live.some((p) => p.open);
+  if (S.role === 'host') {
+    // Someone nearby has been asked: the link is the fallback, smaller.
+    els.connect.classList.toggle('is-small', [...NEAR.asked.values()].includes('waiting'));
+    els.connect.hidden = someone && !S.moreOpen;
+    els.more.hidden = !someone || S.moreOpen;
+  }
+  renderPeers(solo);
   renderOut();
   renderIn();
   renderPickbar();
@@ -580,12 +634,13 @@ function render() {
   tick();
 }
 
-function renderPeers() {
-  const list = [...S.peers.values()].filter((p) => !p.left && (S.role === 'host' || p.open));
+function renderPeers(solo = false) {
+  const list = solo ? [] : [...S.peers.values()].filter((p) => !p.left && !isGone(p) && (S.role === 'host' || p.open));
   els.peers.replaceChildren(...list.map((p) => {
     const li = h('li', { class: 'sf-peer' });
     li.insertAdjacentHTML('afterbegin', GLYPH[p.kind] || GLYPH.computer);
-    li.append(h('span', { class: 'sf-peer-name', text: p.device || U.connecting }));
+    li.append(h('span', { class: 'sf-peer-name', text: who(p) || U.connecting }));
+    if (p.name && p.device) li.append(h('span', { class: 'sf-peer-dev', text: p.device }));
     const badge = pathBadge(p);
     if (badge) li.append(badge);
     else li.append(h('span', { class: 'sf-peer-state', text: peerText(p)[0] }));
@@ -606,7 +661,7 @@ function grid(entries, thumbs, max = 8) {
     tile.append(h('span', { class: 'sf-tname', text: name }), h('span', { class: 'sf-tsize', text: size(e.size) }));
     return tile;
   }));
-  if (entries.length > max) g.append(h('li', { class: 'sf-tile sf-more', text: say(U.andMore, { n: num.format(entries.length - max) }) }));
+  if (entries.length > max) g.append(h('li', { class: 'sf-tile sf-more', title: say(U.andMore, { n: num.format(entries.length - max) }), text: max < 8 ? '+' + num.format(entries.length - max) : say(U.andMore, { n: num.format(entries.length - max) }) }));
   return g;
 }
 
@@ -669,8 +724,13 @@ function renderOut() {
   if (S.offer) {
     const man = S.offer.manifest;
     const card = h('article', { class: 'sf-card sf-offer' });
-    card.append(h('p', { class: 'sf-kicker', text: U.sending }), h('h2', { class: 'sf-title', text: man.name }), h('p', { class: 'sf-meta', text: summary(man) }), grid(man.entries, S.offer.thumbs));
     const started = [...S.peers.values()].some((p) => { const o = p.outs.get(man.id); return o && o.box.state !== 'offered'; });
+    const tiles = grid(man.entries, S.offer.thumbs, started ? 6 : 8);
+    tiles.classList.toggle('is-compact', started);
+    const outs = [...S.peers.values()].map((p) => p.outs.get(man.id)).filter(Boolean);
+    const allSent = outs.length > 0 && outs.every((o) => o.box.state === 'saved');
+    card.append(h('p', { class: 'sf-kicker', text: allSent ? U.sentK : U.sending }), h('h2', { class: 'sf-title', text: man.name }), h('p', { class: 'sf-meta', text: summary(man) }));
+    if (!started) card.append(tiles);
     if (!started) {
       const add = h('label', { class: 'btn btn-sm', for: 'sf-add' });
       add.insertAdjacentHTML('afterbegin', GLYPH.plus);
@@ -682,7 +742,15 @@ function renderOut() {
       const o = p.outs.get(man.id);
       if (!o) continue;
       const row = h('div', { class: 'sf-to' });
-      row.append(h('p', { class: 'sf-to-h' }, h('span', { class: 'sf-to-dev', text: '→ ' + (p.device || '…') }), h('span', { class: 'sf-to-state', text: outState(o, p) })));
+      if (o.box.state === 'saved') {
+        // Done: one line, with a check, and the name once.
+        const done = h('p', { class: 'sf-to-h sf-to-done' });
+        done.insertAdjacentHTML('afterbegin', GLYPH.check);
+        done.append(h('span', { text: outState(o, p) }));
+        row.append(done);
+        const took = tookText(o.box.planned, o.startedAt, o.endedAt ??= Date.now());
+        if (took) row.append(h('p', { class: 'sf-note sf-took', text: took }));
+      } else row.append(h('p', { class: 'sf-to-h' }, h('span', { class: 'sf-to-dev', text: '→ ' + (who(p) || '…') }), h('span', { class: 'sf-to-state', text: outState(o, p) })));
       o.view = null;
       if (['sending', 'paused'].includes(o.box.state)) {
         o.view = progressBlock({ paused: o.box.paused }, { pause: () => { o.box.paused ? o.box.resume() : o.box.pause(); p.w?.json({ t: o.box.paused ? 'pause' : 'resume', id: man.id }); render(); }, cancel: () => { o.box.cancel(); p.w?.json({ t: 'cancel', id: man.id }); render(); } });
@@ -691,17 +759,21 @@ function renderOut() {
       }
       card.append(row);
     }
+    if (started) card.append(tiles);
     cards.push(card);
   }
   els.out.replaceChildren(...cards);
 }
 
+const WRITE_WHYS = ['disk_full', 'write_error', 'no_permission', 'folder_gone'];
+
 function outState(o, p) {
-  const device = p.device || '…';
+  const device = who(p) || '…';
+  if (o.box.state === 'offered' && o.couldNotSave) return say(U.theyCouldNotSave, { device, why: U.why[o.couldNotSave] || U.why.write_error });
   switch (o.box.state) {
     case 'offered': return p.open ? '' : U.reconnecting;
     case 'sending': return p.open ? '' : U.reconnecting;
-    case 'paused': return U.paused;
+    case 'paused': return ''; // the progress line says it
     case 'sent': return '…';
     case 'saved': return say(U.sentTo, { device });
     case 'declined': return say(U.declined, { device });
@@ -734,7 +806,7 @@ function renderIn() {
 /** Before the preview: the list of files on its way (a big folder's takes a moment through a relay), or unreadable. */
 function listComing(p) {
   if (!p.open || p.left) return null;
-  const device = p.device || '…';
+  const device = who(p) || '…';
   if (p.badList) return h('div', { class: 'sf-card sf-incoming-wait' }, h('p', { class: 'sf-note sf-note-error', text: say(U.listBad, { device }) }));
   const progress = p.collector.progress();
   const expected = p.mode === 'send' && S.role === 'guest' && !p.ins.size;
@@ -756,11 +828,16 @@ function incomingCard(p, inc) {
   const card = h('article', { class: 'sf-card sf-incoming' });
   const kicker = h('p', { class: 'sf-kicker' });
   kicker.insertAdjacentHTML('afterbegin', GLYPH[p.kind] || GLYPH.computer);
-  kicker.append(h('span', { text: say(U.offerFrom, { device: p.device || '…' }) }));
-  card.append(kicker, h('h2', { class: 'sf-title', text: man.name }), h('p', { class: 'sf-meta', text: summary(man) }), grid(man.entries, inc.thumbs));
+  kicker.append(h('span', { text: say(inc.inbox ? U.fromDevice : U.offerFrom, { device: who(p) || '…' }) }));
+  // Before accepting: the preview leads. After: what is happening leads, the preview below it, smaller.
+  const started = Boolean(inc.inbox || inc.declined);
+  const tiles = grid(man.entries, inc.thumbs, started ? 6 : 8);
+  tiles.classList.toggle('is-compact', started);
+  card.append(kicker, h('h2', { class: 'sf-title', text: man.name }), h('p', { class: 'sf-meta', text: summary(man) }));
+  if (!started) card.append(tiles);
   const state = inc.inbox?.state;
   inc.view = null;
-  if (inc.declined) { card.append(h('p', { class: 'sf-note', text: U.canceled })); return card; }
+  if (inc.declined) { card.append(h('p', { class: 'sf-note', text: U.canceled }), tiles); return card; }
   if (!inc.inbox) {
     const gs = groups(man);
     if (gs.length > 1) card.append(selection(man, inc, gs));
@@ -769,7 +846,8 @@ function incomingCard(p, inc) {
     if ((inc.mode === 'files' || (inc.mode === 'zip' && !can.pickFile())) && planned > MEMORY_WARN) card.append(h('p', { class: 'sf-note', text: U.memoryNote }));
     const go = btn(U.accept, GLYPH.check, () => accept(p, inc), 'drop-btn drop-btn-sm sf-accept');
     go.disabled = !p.open || inc.skip.size === man.entries.length;
-    card.append(h('div', { class: 'sf-row sf-decide' }, go, btn(U.decline, null, () => decline(p, inc), 'btn sf-btn-quiet')));
+    // The other page is gone: nothing can be accepted until it is back (its status line says so).
+    if (!isGone(p)) card.append(h('div', { class: 'sf-row sf-decide' }, go, btn(U.decline, null, () => decline(p, inc), 'btn sf-btn-quiet')));
     return card;
   }
   if (state === 'receiving') {
@@ -786,8 +864,11 @@ function incomingCard(p, inc) {
     const e = inc.inbox?.error;
     card.append(h('p', { class: 'sf-note sf-error', text: say(U.failed, { why: U.why[e ? whyOf(e) : inc.why] || U.why.write_error }) }));
     if (e?.path) card.append(h('p', { class: 'sf-note', text: say(U.failedFile, { path: e.path, error: e.name || String(e.message || e) }) }));
+    // The offer still stands on the other side: pick another place (another disk, a .zip) and go again.
+    if (p.open) card.append(h('div', { class: 'sf-row' }, btn(U.tryElsewhere, GLYPH.folder, () => { inc.inbox = null; inc.why = null; if (p.active?.state !== 'receiving') p.active = null; render(); }, 'btn btn-sm')));
   }
   else if (state === 'canceled') card.append(h('p', { class: 'sf-note', text: inc.byOther ? relayText(inc.why) || U.canceledByOther : U.canceled }));
+  card.append(tiles);
   return card;
 }
 
@@ -826,13 +907,23 @@ function modes(man, inc) {
   return wrap;
 }
 
+/** "67.6 MB in 4 s · 17 MB/s": how long it took, once it is done. */
+function tookText(bytes, from, to) {
+  if (!from || !to || !bytes) return '';
+  const s = Math.max(0.5, (to - from) / 1000);
+  return say(U.doneIn, { size: size(bytes), time: duration(s) }) + (s >= 2 ? ' · ' + say(U.speed, { speed: size(bytes / s) }) : '');
+}
+
 function savedBlock(inc) {
   const r = inc.inbox.result || {};
+  inc.endedAt ??= Date.now();
   const wrap = h('div', { class: 'sf-done' });
   const head = h('p', { class: 'sf-done-h' });
   head.insertAdjacentHTML('afterbegin', GLYPH.check);
   head.append(h('span', { text: r.kind === 'folder' ? say(U.savedFolder, { name: r.name }) : r.kind === 'zip' ? say(U.savedZip, { name: r.name }) : U.savedAll }));
   wrap.append(head);
+  const took = tookText(inc.inbox.planned, inc.startedAt, inc.endedAt);
+  if (took) wrap.append(h('p', { class: 'sf-note sf-took', text: took }));
   if (r.kind === 'folder') wrap.append(h('p', { class: 'sf-note', text: U.openFolder }));
   if (r.problems?.length) {
     const box = h('details', { class: 'sf-problems', open: r.problems.length <= 5 });
@@ -864,7 +955,9 @@ function renderPickbar() {
   els.pickbar.hidden = !show;
   if (show) {
     const finished = S.offer || [...S.peers.values()].some((p) => p.ins.size);
-    els.pickbarH.textContent = finished && S.role !== 'host' ? U.sendBack : live.length === 1 ? say(U.sendTo, { device: live[0].device || '…' }) : U.chooseToSend;
+    els.pickbarH.textContent = finished && S.role !== 'host' ? U.sendBack : live.length === 1 ? say(U.sendTo, { device: who(live[0]) || '…' }) : U.chooseToSend;
+    // After something arrived or went, sending more is the second thing to do: quieter than "Save".
+    els.pickbar.classList.toggle('is-quiet', Boolean(finished));
   }
 }
 
@@ -1094,7 +1187,7 @@ function renderNearby() {
   const where = home ? els.home.querySelector('.sf-alt') : $('.sf-connect-side');
   if (home ? N.box.nextElementSibling !== where : N.box.parentElement !== where) home ? where.before(N.box) : where.append(N.box);
   N.box.classList.toggle('is-inline', !home);
-  N.sub.textContent = home ? U.nearbyTap : U.nearbyTapSession;
+  N.sub.textContent = NEAR.peers.length ? (home ? U.nearbyTap : U.nearbyTapSession) : '';
   N.me.hidden = !home;
   N.list.replaceChildren(...NEAR.peers.map((peer) => {
     const asked = NEAR.asked.get(peer.id) || (NEAR.target?.id === peer.id && !S.role ? 'chosen' : undefined);
@@ -1136,6 +1229,7 @@ function invite(peer) {
   NEAR.asked.set(peer.id, 'waiting');
   track('xfer_nearby_invite');
   renderNearby();
+  render();
 }
 
 function onNearby(from, data) {
@@ -1143,7 +1237,8 @@ function onNearby(from, data) {
     NEAR.invite = { from, data };
     N.cardIcon.innerHTML = GLYPH[from.kind] || GLYPH.computer;
     N.cardH.textContent = say(U.inviteH, { name: from.name });
-    N.cardP.textContent = [data.title, count(U.files, data.files), size(data.size), say(U.inviteFrom, { device: from.device })].join(' · ');
+    N.cardP.replaceChildren(h('strong', { text: data.title }), ' · ' + [count(U.files, data.files), size(data.size)].join(' · '));
+    $('#sf-invite-d').textContent = say(U.inviteFrom, { device: from.device });
     N.card.hidden = false;
     document.title = '(1) ' + TITLE;
     clearTimeout(NEAR.timer);
@@ -1152,8 +1247,9 @@ function onNearby(from, data) {
   } else if (data.t === 'reply') {
     if (!NEAR.asked.has(from.id)) return;
     NEAR.asked.set(from.id, data.ok ? 'accepted' : 'declined');
-    if (!data.ok) toast(say(U.inviteDeclined, { name: from.name }));
+    if (!data.ok && S.role !== 'host') toast(say(U.inviteDeclined, { name: from.name }));
     renderNearby();
+    render();
   } else if (data.t === 'withdraw' && NEAR.invite?.from.id === from.id) hideInvite();
 }
 

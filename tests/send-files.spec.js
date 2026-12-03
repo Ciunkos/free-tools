@@ -73,7 +73,7 @@ test('a folder is previewed and arrives as a zip, byte for byte, without system 
   await expect(card.locator('.sf-tname')).toContainText(['README.md', 'app.js', 'data.bin', 'empty.txt'].sort().slice(0, 1));
   await expect(card.locator('.sf-tile .ficon').first()).toBeVisible();
   await expect(pb.locator('#sf-status')).toContainText('Connected');
-  await expect(pa.locator('.sf-peer .sf-badge')).toBeVisible();
+  await expect(pa.locator('#sf-status .sf-badge, .sf-peer .sf-badge')).toBeVisible(); // one device: in the status line
 
   const download = pb.waitForEvent('download', { timeout: 30000 });
   await card.locator('.sf-accept').click();
@@ -86,7 +86,7 @@ test('a folder is previewed and arrives as a zip, byte for byte, without system 
   expect(Buffer.compare(execFileSync('unzip', ['-p', path, 'project/src/deep/data.bin'], { maxBuffer: 1e8 }), f.big)).toBe(0);
   expect(execFileSync('unzip', ['-p', path, 'project/README.md'], { encoding: 'utf8' })).toBe('# Hello\n');
   await expect(card.locator('.sf-done-h')).toBeVisible();
-  await expect(pa.locator('.sf-to-state')).toContainText('Sent to');
+  await expect(pa.locator('.sf-to-done')).toContainText('Sent to');
   expect(errors).toEqual([]);
   await close();
 });
@@ -149,9 +149,55 @@ test('into a folder: a name the disk refuses is saved under another, a blocked f
     return out.sort();
   });
   expect(tree).toEqual(['docs/a.txt=A', 'docs/links/site.lnk_=L', 'docs/z.txt=Z']);
-  await expect(pa.locator('.sf-to-state')).toContainText('Sent to');
+  await expect(pa.locator('.sf-to-done')).toContainText('Sent to');
   expect(errors).toEqual([]);
   await close();
+});
+
+test('a full disk stops it with the reason; the sender hears why; "Save somewhere else" then gets everything', async ({ browser }) => {
+  const f = fixture();
+  const { pa, pb, b, errors, close } = await pair(browser);
+  await b.addInitScript(() => {
+    window.showDirectoryPicker = async () => navigator.storage.getDirectory();
+    // The first folder fills up on the big file; the second has room.
+    let full = true;
+    const make = FileSystemFileHandle.prototype.createWritable;
+    FileSystemFileHandle.prototype.createWritable = async function (o) {
+      const w = await make.call(this, o);
+      if (full && this.name === 'data.bin') { full = false; w.write = () => Promise.reject(new DOMException('The disk is full.', 'QuotaExceededError')); }
+      return w;
+    };
+  });
+  await pa.goto(URL);
+  await pa.locator('#sf-folder').setInputFiles(f.dir);
+  await pb.goto(await linkOf(pa));
+  const card = pb.locator('.sf-incoming');
+  await card.locator('.sf-modes button', { hasText: 'Into a folder' }).click({ timeout: 20000 });
+  await card.locator('.sf-accept').click();
+  await expect(card.locator('.sf-error')).toHaveText('The transfer stopped: the disk is full', { timeout: 20000 });
+  await expect(card).toContainText('File: project/src/deep/data.bin (QuotaExceededError)');
+  await expect(pa.locator('.sf-to-state')).toContainText('could not save it: the disk is full');
+  await card.getByRole('button', { name: 'Save somewhere else' }).click();
+  await card.locator('.sf-modes button', { hasText: 'Into a folder' }).click();
+  await card.locator('.sf-accept').click();
+  await expect(card.locator('.sf-done-h')).toContainText('Saved into project (2)', { timeout: 20000 });
+  await expect(pa.locator('.sf-to-done')).toContainText('Sent to');
+  expect(errors).toEqual([]);
+  await close();
+});
+
+test('when the sending page is closed, the receiving page says so within seconds and no longer offers to accept', async ({ browser }) => {
+  const f = fixture();
+  const { a, pa, pb, close } = await pair(browser);
+  await pa.goto(URL);
+  await pa.locator('#sf-files').setInputFiles(join(f.dir, 'README.md'));
+  await pb.goto(await linkOf(pa));
+  await expect(pb.locator('.sf-incoming')).toBeVisible({ timeout: 20000 });
+  await pa.close({ runBeforeUnload: false });
+  await expect(pb.locator('#sf-status')).toContainText(/closed the page|the page was closed/, { timeout: 20000 });
+  await expect(pb.locator('.sf-accept')).toHaveCount(0);
+  await a.close();
+  await close().catch(() => {});
 });
 
 test('the receiver can leave files out', async ({ browser }) => {
@@ -190,7 +236,7 @@ test('Receive mode: the phone side sends, the computer saves the file', async ({
   const d = await download;
   expect(d.suggestedFilename()).toBe('README.md');
   expect(readFileSync(await d.path(), 'utf8')).toBe('# Hello\n');
-  await expect(pb.locator('.sf-to-state')).toContainText('Sent to');
+  await expect(pb.locator('.sf-to-done')).toContainText('Sent to');
   expect(errors).toEqual([]);
   await close();
 });
@@ -257,7 +303,7 @@ for (const cut of ['both ends', 'the receiving end only']) test(`a connection th
   const download = pb.waitForEvent('download', { timeout: 100000 });
   await card.locator('.sf-accept').click();
   await card.locator('.sf-prog-actions button').first().click(); // pause
-  await expect(pa.locator('.sf-to-state')).toContainText(/Paused/i, { timeout: 10000 });
+  await expect(pa.locator('.sf-to .sf-prog-text')).toContainText(/Paused/i, { timeout: 10000 }); // said once, in the progress line
   // The connection goes (on one side, the other only notices it is gone); the room is still there, so the pages
   // start over by themselves.
   for (const p of cut === 'both ends' ? [pa, pb] : [pb]) await p.evaluate(() => window.__pcs.forEach((pc) => pc.close()));
@@ -286,7 +332,7 @@ test('through the relay only, a folder arrives byte for byte, after its bytes we
   const card = pb.locator('.sf-incoming');
   await expect(card).toBeVisible({ timeout: 30000 });
   await expect(pb.locator('#sf-debug')).toContainText('path relay');
-  await expect(pa.locator('.sf-peer .sf-badge-relay')).toBeVisible();
+  await expect(pa.locator('#sf-status .sf-badge-relay, .sf-peer .sf-badge-relay')).toBeVisible();
   const allowed = pa.waitForResponse((r) => r.url().includes('/send-files/relay/') && r.request().postData()?.includes('"allow"'));
   const download = pb.waitForEvent('download', { timeout: 60000 });
   await card.locator('.sf-accept').click();
