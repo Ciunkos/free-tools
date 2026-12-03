@@ -120,6 +120,7 @@ async function startHost(mode) {
   track('xfer_session', { role: 'host', mode });
   render();
   renderNearby();
+  hidePick();
   if (NEAR.target && mode === 'send') { invite(NEAR.target); NEAR.target = null; }
 }
 
@@ -1000,6 +1001,7 @@ function startNearby() {
       peers: (list) => {
         NEAR.peers = list;
         if (NEAR.invite && !list.some((p) => p.id === NEAR.invite.from.id)) hideInvite();
+        if (NEAR.target && !S.role && !list.some((p) => p.id === NEAR.target.id)) { NEAR.target = null; hidePick(); }
         renderNearby();
       },
       state: (state) => { NEAR.state = state; renderNearby(); },
@@ -1023,7 +1025,7 @@ function renderNearby() {
   N.sub.textContent = home ? U.nearbyTap : U.nearbyTapSession;
   N.me.hidden = !home;
   N.list.replaceChildren(...NEAR.peers.map((peer) => {
-    const asked = NEAR.asked.get(peer.id);
+    const asked = NEAR.asked.get(peer.id) || (NEAR.target?.id === peer.id && !S.role ? 'chosen' : undefined);
     const b = h('button', { type: 'button', class: 'sf-near-dev', 'data-state': asked || null, onclick: () => tapNearby(peer) });
     b.insertAdjacentHTML('afterbegin', `<span class="sf-near-icon">${GLYPH[peer.kind] || GLYPH.computer}</span>`);
     b.append(h('span', { class: 'sf-near-n', text: peer.name }), h('span', { class: 'sf-near-d', text: asked === 'waiting' ? U.invited + '…' : peer.device }));
@@ -1034,15 +1036,26 @@ function renderNearby() {
   N.empty.hidden = !note;
 }
 
+const canPickFolder = () => !$('#sf-folder').previousElementSibling?.hidden;
+
+/* Nothing picked yet: the device is remembered and the invitation goes out as soon as there is a link (startHost).
+   On a computer the choice is files or a folder (one native picker cannot do both), or a drop or a paste; on a phone
+   (no folders there) the picker opens at once. */
 function tapNearby(peer) {
   if (S.role === 'host' && S.hostMode === 'send' && S.offer) { invite(peer); return; }
   if (S.role) return;
-  // Nothing picked yet: pick, and the invitation goes out as soon as there is a link (startHost).
   NEAR.target = peer;
-  $('#sf-files').click();
+  if (touch || !canPickFolder()) { hidePick(); $('#sf-files').click(); return; }
+  $('#sf-near-pick-h').textContent = say(U.nearbyPickH, { name: peer.name });
+  $('#sf-near-pick').hidden = false;
+  renderNearby();
+  $('#sf-near-pick-files').focus({ preventScroll: true });
 }
-// A picker closed without files forgets the device. Not at once: Firefox sends 'cancel' just before 'change' too.
-$('#sf-files').addEventListener('cancel', () => setTimeout(() => { if (!S.role) NEAR.target = null; }, 1000));
+function hidePick() { $('#sf-near-pick').hidden = true; }
+$('#sf-near-pick-x').addEventListener('click', () => { NEAR.target = null; hidePick(); renderNearby(); });
+// A picker closed without files forgets the device, unless the choice is still on screen. Not at once: Firefox sends
+// 'cancel' just before 'change' too.
+for (const id of ['sf-files', 'sf-folder']) $('#' + id).addEventListener('cancel', () => setTimeout(() => { if (!S.role && $('#sf-near-pick').hidden) { NEAR.target = null; renderNearby(); } }, 1000));
 
 function invite(peer) {
   const m = S.offer.manifest;
@@ -1074,7 +1087,11 @@ function onNearby(from, data) {
 
 function hideInvite() { N.card.hidden = true; NEAR.invite = null; clearTimeout(NEAR.timer); document.title = TITLE; }
 const TITLE = document.title;
-addEventListener('keydown', (e) => { if (e.key === 'Escape' && NEAR.invite) $('#sf-invite-no').click(); });
+addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  if (NEAR.invite) $('#sf-invite-no').click();
+  else if (!$('#sf-near-pick').hidden) $('#sf-near-pick-x').click();
+});
 
 $('#sf-invite-yes').addEventListener('click', () => {
   const inv = NEAR.invite;

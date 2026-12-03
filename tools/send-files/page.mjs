@@ -48,7 +48,7 @@ const C = {
       nearbyEmpty: 'Open this page on another device on the same Wi-Fi and it shows up here.',
       nearbyCrowded: 'Too many devices on this network to list them. Use the link or the QR code.',
       nearbyOff: 'Devices nearby cannot be listed right now. Use the link or the QR code.',
-      nearbyName: 'Your name here', nearbyYou: 'You appear as', nearbyVisible: 'Visible to devices on this network',
+      nearbyName: 'Your name here', nearbyYou: 'You appear as', nearbyPickH: 'What should go to {name}?', nearbyPickHint: 'Or drop files here, or paste a screenshot.', nearbyVisible: 'Visible to devices on this network',
       inviteH: '{name} wants to send you files', inviteFrom: '{device} nearby', inviteShow: 'Show the files', inviteDecline: 'Not now',
       invited: 'Asked', inviteDeclined: '{name} said not now.', inviteGone: '{name} is no longer nearby.',
       nameAdj: ['Blue', 'Green', 'Golden', 'Silver', 'Red', 'Quiet', 'Swift', 'Clever', 'Happy', 'Brave', 'Wise', 'Bold'],
@@ -161,7 +161,7 @@ const C = {
       nearbyEmpty: 'Otwórz tę stronę na innym urządzeniu w tym samym Wi-Fi, a pojawi się tutaj.',
       nearbyCrowded: 'W tej sieci jest za dużo urządzeń, żeby je pokazać. Użyj linku albo kodu QR.',
       nearbyOff: 'Nie da się teraz pokazać urządzeń w pobliżu. Użyj linku albo kodu QR.',
-      nearbyName: 'Twoja nazwa tutaj', nearbyYou: 'Twoja nazwa:', nearbyVisible: 'Widoczne dla urządzeń w tej sieci',
+      nearbyName: 'Twoja nazwa tutaj', nearbyYou: 'Twoja nazwa:', nearbyPickH: 'Co wysłać do: {name}?', nearbyPickHint: 'Albo upuść tu pliki lub wklej zrzut ekranu.', nearbyVisible: 'Widoczne dla urządzeń w tej sieci',
       inviteH: '{name} chce Ci wysłać pliki', inviteFrom: '{device} w pobliżu', inviteShow: 'Pokaż pliki', inviteDecline: 'Nie teraz',
       invited: 'Zapytano', inviteDeclined: '{name}: nie teraz.', inviteGone: '{name} nie ma już w pobliżu.',
       nameAdj: ['Niebieski', 'Zielony', 'Złoty', 'Srebrny', 'Rudy', 'Cichy', 'Szybki', 'Bystry', 'Wesoły', 'Śmiały', 'Mądry', 'Dzielny'],
@@ -259,6 +259,15 @@ function surface(lang, T, U, paths) {
         <h2 class="sf-near-h"><span id="sf-near-h">${esc(U.nearbyH)}</span> <span class="sf-near-sub" id="sf-near-sub">${esc(U.nearbyTap)}</span></h2>
         <ul class="sf-near-list" id="sf-near-list" aria-label="${esc(U.nearbyH)}"></ul>
         <p class="sf-near-empty" id="sf-near-empty">${esc(U.nearbyEmpty)}</p>
+        <div class="sf-near-pick" id="sf-near-pick" role="group" aria-labelledby="sf-near-pick-h" hidden>
+          <p class="sf-near-pick-h" id="sf-near-pick-h"></p>
+          <div class="sf-actions">
+            <label class="drop-btn drop-btn-sm" for="sf-files" id="sf-near-pick-files">${GLYPH.files}<span>${esc(U.chooseFiles)}</span></label>
+            <label class="drop-btn drop-btn-sm drop-btn-alt sf-folder-btn" for="sf-folder">${GLYPH.folder}<span>${esc(U.chooseFolder)}</span></label>
+            <button type="button" class="sf-chip" id="sf-near-pick-x">${esc(U.cancel)}</button>
+          </div>
+          <p class="sf-near-pick-hint">${esc(U.nearbyPickHint)}</p>
+        </div>
         <div class="sf-near-me">
           <label class="sf-near-name"><span class="sf-near-icon-me" id="sf-near-me-icon" aria-hidden="true">${GLYPH.computer}</span>${esc(U.nearbyYou)}<input id="sf-name" maxlength="40" spellcheck="false" autocomplete="off" aria-label="${esc(U.nearbyName)}"></label>
           <label class="check sf-near-vis"><input type="checkbox" id="sf-visible" checked> ${esc(U.nearbyVisible)}</label>

@@ -150,7 +150,12 @@ body.dragging .drop::after { opacity: 1; transform: translate(-50%, -50%) scale(
 .sf-near-icon svg { width: 28px; height: 28px }
 .sf-near-dev:active .sf-near-icon { transform: scale(.94) }
 .sf-near-dev[data-state="waiting"] .sf-near-icon::after { content: ""; position: absolute; inset: -5px; border-radius: 50%; border: 2px solid var(--sf); border-right-color: transparent; animation: sf-spin 1s linear infinite }
-.sf-near-dev[data-state="accepted"] .sf-near-icon { background: var(--sf); color: #fff }
+.sf-near-dev[data-state="accepted"] .sf-near-icon, .sf-near-dev[data-state="chosen"] .sf-near-icon { background: var(--sf); color: #fff }
+.sf-near-pick { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 16px 18px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); box-shadow: var(--shadow); animation: sf-rise-in .2s var(--ease) }
+.sf-near-pick[hidden] { display: none }
+.sf-near-pick-h { margin: 0; font-weight: 700; color: var(--ink) }
+.sf-near-pick-hint { margin: 0; color: var(--muted); font-size: .84rem }
+@keyframes sf-rise-in { from { opacity: 0; transform: translateY(6px) } }
 .sf-near-n { font-weight: 650; font-size: .9rem; line-height: 1.2; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .sf-near-d { color: var(--muted); font-size: .76rem; line-height: 1.2; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .sf-near-empty { margin: 0; color: var(--muted); font-size: .86rem; max-width: 40ch }

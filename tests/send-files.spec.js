@@ -273,7 +273,7 @@ test('Nearby: two pages on one network see each other, an invitation is accepted
   await close();
 });
 
-test('Nearby: tapping a device first opens the picker; "Not now" reaches the sender; hidden pages are not listed', async ({ browser }) => {
+test('Nearby: tapping a device first asks for files or a folder; a folder goes; "Not now" reaches the sender; hidden pages are not listed', async ({ browser }) => {
   const f = fixture();
   const A = 'Gamma ' + Date.now() % 1e5, B = 'Delta ' + Date.now() % 1e5;
   const { pa, pb, close } = await named(browser, A, B);
@@ -281,10 +281,23 @@ test('Nearby: tapping a device first opens the picker; "Not now" reaches the sen
   await pb.goto(URL);
   const bubble = pa.locator('.sf-near-dev', { hasText: B });
   await expect(bubble).toBeVisible({ timeout: 15000 });
-  const chooser = pa.waitForEvent('filechooser');
+  // Files, then changed mind: Cancel forgets the device.
   await bubble.click();
-  await (await chooser).setFiles(join(f.dir, 'src', 'app.js'));
-  await expect(pb.locator('#sf-invite')).toContainText('app.js', { timeout: 10000 });
+  const pick = pa.locator('#sf-near-pick');
+  await expect(pick).toContainText('What should go to ' + B + '?');
+  await expect(bubble).toHaveAttribute('data-state', 'chosen');
+  const chooser = pa.waitForEvent('filechooser');
+  await pick.locator('label', { hasText: 'Choose files' }).click();
+  expect((await chooser).isMultiple()).toBe(true);
+  await pick.locator('#sf-near-pick-x').click();
+  await expect(pick).toBeHidden();
+  await expect(bubble).not.toHaveAttribute('data-state', 'chosen');
+  // A folder: one native picker cannot pick both, so the choice is there.
+  await bubble.click();
+  await expect(pick.locator('label', { hasText: 'Choose a folder' })).toBeVisible();
+  await pa.locator('#sf-folder').setInputFiles(f.dir);
+  await expect(pb.locator('#sf-invite')).toContainText('project', { timeout: 10000 });
+  await expect(pb.locator('#sf-invite')).toContainText('4 files');
   await pb.locator('#sf-invite-no').click();
   await expect(pb.locator('#sf-invite')).toBeHidden();
   await expect(pa.locator('.toast, [role="status"]').filter({ hasText: 'said not now' }).first()).toBeVisible({ timeout: 10000 });
