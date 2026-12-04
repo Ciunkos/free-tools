@@ -223,7 +223,7 @@ test('after a dropped run the receiver resumes from where it stopped, without ga
   assert.equal(inbox.written, big.length + 5);
 });
 
-import { pauseBefore, throughRelayOnly, shouldStartOver, MAX_TRIES } from '../tools/send-files/retry.mjs';
+import { pauseBefore, throughRelayOnly, shouldStartOver, MAX_TRIES, lookForDirect, DIRECT_TRIES } from '../tools/send-files/retry.mjs';
 import { RelayServers } from '../tools/send-files/protocol.mjs';
 
 test('a connection gets at least ten seconds, more after each try, and is started over only after that', () => {
@@ -245,6 +245,18 @@ test('from the second start-over, through the relay only, when there is one', ()
   assert.equal(throughRelayOnly(1, true), false);
   assert.equal(throughRelayOnly(2, true), true);
   assert.equal(throughRelayOnly(5, false), false);
+  // Every other try after that still looks for a direct path: failures are counted since the link last worked.
+  assert.deepEqual([3, 4, 5, 6].map((n) => throughRelayOnly(n, true)), [false, true, false, true]);
+});
+
+test('a relayed link looks for a direct path again: soon after it came up, then each minute, a few times', () => {
+  const at = (since, now, tries, relayed = true) => lookForDirect({ relayed, since, now, tries });
+  assert.equal(at(0, 9_000, 0), false);
+  assert.equal(at(0, 10_000, 0), true);
+  assert.equal(at(0, 59_000, 1), false);
+  assert.equal(at(0, 60_000, 1), true);
+  assert.equal(at(0, 1e9, DIRECT_TRIES), false);
+  assert.equal(at(0, 1e9, 0, false), false, 'a direct link stays as it is');
 });
 
 test('relay servers from the room are checked before a connection uses them', () => {

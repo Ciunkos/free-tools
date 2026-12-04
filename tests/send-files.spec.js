@@ -416,6 +416,29 @@ test('through the relay only, a folder arrives byte for byte, after its bytes we
   await close();
 });
 
+test('a link that came up through the relay finds the direct path on its own, and the transfer goes on over it', async ({ browser }) => {
+  test.skip(!process.env.SEND_FILES_RELAY, 'needs a TURN key and a budget service (SEND_FILES_RELAY=1)');
+  test.skip(test.info().project.name === 'webkit', 'two WebKit pages on one machine have no direct path to find');
+  const f = fixture();
+  const { pa, pb, errors, close } = await pair(browser);
+  await pa.goto(URL + '?relay=first&debug');
+  await pa.locator('#sf-folder').setInputFiles(f.dir);
+  await pb.goto((await linkOf(pa)).replace('#', '?relay=first&debug#'));
+  await expect(pb.locator('.sf-incoming')).toBeVisible({ timeout: 30000 });
+  await expect(pa.locator('#sf-debug')).toContainText('path relay');
+  await expect(pa.locator('#sf-debug')).toContainText('looking for a direct path', { timeout: 20000 });
+  await expect(pa.locator('#sf-debug')).toContainText(/path now (lan|direct)/, { timeout: 20000 });
+  await expect(pa.locator('#sf-status .sf-badge-relay')).toHaveCount(0);
+  await expect(pa.locator('#sf-status')).toContainText('Connected');
+  const download = pb.waitForEvent('download', { timeout: 60000 });
+  await pb.locator('.sf-incoming .sf-accept').click();
+  const path = join(f.root, 'moved.zip');
+  await (await download).saveAs(path);
+  expect(Buffer.compare(execFileSync('unzip', ['-p', path, 'project/src/deep/data.bin'], { maxBuffer: 1e8 }), f.big)).toBe(0);
+  expect(errors).toEqual([]);
+  await close();
+});
+
 /* Nearby: on one machine every page has the same address, so the test's two pages share a lobby (with any other open
    page: each one is found by its name). */
 async function named(browser, a, b) {

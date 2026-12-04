@@ -117,6 +117,27 @@ export class PeerLink {
 
   set(state) { this.state = state; this.onState?.(state, this); }
 
+  /** The pair in use again (ICE may move to a better one while connected): onState when its path changed. */
+  async refreshPath() {
+    if (this.pc.connectionState !== 'connected') return;
+    const pair = await pairOf(this.pc);
+    if (pair.path === 'unknown' || pair.path === this.path) return;
+    this.log(`path now ${pair.path} (${pair.local} → ${pair.remote})`);
+    this.path = pair.path;
+    if (this.pc.connectionState === 'connected') this.set('connected');
+  }
+
+  /** Looks for a direct path while the link goes on: every path allowed, and (the offering side) a new ICE round. ICE
+      keeps the relayed pair until a better one answers, so nothing in flight is lost either way. */
+  tryDirect() {
+    try {
+      const c = this.pc.getConfiguration();
+      if (c.iceTransportPolicy !== 'all') this.pc.setConfiguration({ ...c, iceTransportPolicy: 'all' });
+      this.relayOnly = false;
+      if (this.offerer) { this.log('looking for a direct path'); this.pc.restartIce(); }
+    } catch (e) { this.log('direct path: ' + (e?.message || e)); }
+  }
+
   close() {
     this.onState = null;
     try { this.channel.close(); } catch { /* closed */ }

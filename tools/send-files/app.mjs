@@ -5,7 +5,7 @@ import { $, track, reportError, strings, toast, copy } from '../kit.mjs';
 import { derive, randomId, counter, seal, open, KEY_RE } from './crypto.mjs';
 import { roomLine } from './signal.mjs';
 import { PeerLink, STUN, manualOffer, manualAnswer, applyAnswer, pathOf } from './peer.mjs';
-import { pauseBefore, throughRelayOnly, shouldStartOver, MAX_TRIES } from './retry.mjs';
+import { pauseBefore, throughRelayOnly, shouldStartOver, MAX_TRIES, lookForDirect, STALL_MS } from './retry.mjs';
 import { wire, Outbox, Inbox, whyOf } from './transfer.mjs';
 import { readControl, decodeFrame, RelayServers, buildManifest, manifestCollector, manifestParts, packManifest, toRanges, fileKind, extOf, formatBytes, describeDevice, countBucket, sizeBucket, VERSION } from './protocol.mjs';
 import { fromInput, fromDrop, fromPaste, withoutClutter, titleOf, thumbnails } from './pick.mjs';
@@ -29,7 +29,9 @@ const next = counter();
 const base = location.origin + location.pathname;
 const query = new URLSearchParams(location.search);
 /** ?relay=1: through the relay only, from the first try (to test it); ?debug: the connection's log on the page. */
-const FORCE_RELAY = query.has('relay');
+/** ?relay=1: through the relay only, all along. ?relay=first: the first link only (then it looks for a direct path). */
+const RELAY_FIRST = query.get('relay') === 'first';
+const FORCE_RELAY = query.has('relay') && !RELAY_FIRST;
 const DEBUG = query.has('debug');
 
 /** DOM without HTML strings: text is always text. `html` only ever takes this file's own SVG icons. */
@@ -180,8 +182,10 @@ function newPeer(session, device) {
   return {
     session, device: device || '', kind: 'computer', here: true, open: false, state: 'connecting', path: 'unknown',
     outs: new Map(), ins: new Map(), collector: manifestCollector(), active: null, link: null, w: null,
-    // The connection's tries: `tries` in all (from the second, relay only), `fails` in a row since it last worked.
+    // The connection's tries: `tries` in all, `fails` in a row since it last worked (they decide relay only, retry.mjs).
     tries: 0, fails: 0, since: Date.now(), pause: pauseBefore(0),
+    // A relayed link looking for a direct path: when it came up, how often it looked, and whether direct is given up.
+    upAt: 0, directTries: 0, noDirect: false, moved: null,
     // Sealed messages in order, both ways, kept across new links; lastN refuses a replayed one.
     lastN: 0, sendQ: Promise.resolve(), recvQ: Promise.resolve(), ready: Promise.resolve()
   };
@@ -201,17 +205,27 @@ async function build(p) {
   const ice = await iceServers();
   if (gen !== p.gen || p.left || S.peers.get(p.session) !== p) return;
   p.relay = ice.relay;
+  // The side that started over said which kind of link (so both make the same); else the rule, by failures in a row.
+  const relayOnly = FORCE_RELAY || (RELAY_FIRST && p.tries === 0) || Boolean(ice.relay && (p.nextRelayOnly ?? (p.noDirect || throughRelayOnly(p.fails, ice.relay))));
+  p.nextRelayOnly = undefined;
   const link = new PeerLink({
-    iceServers: ice.servers, relayOnly: FORCE_RELAY || throughRelayOnly(p.tries, ice.relay),
+    iceServers: ice.servers, relayOnly,
     offerer: S.role === 'host', polite: S.me < p.session,
     // Every message says which try it belongs to, so the other side drops what an old link of ours still sends.
     signal: (body) => sendSignal(p, { ...body, g: tries }),
     log: DEBUG ? (text) => debug(p, text) : null,
     onState: (state, l) => {
       if (l !== p.link) return;
+      const was = p.path;
       p.state = state;
       p.path = l.path;
-      if (state === 'connected') { p.fails = 0; if (l.path === 'relay' && !p.relayTracked) { p.relayTracked = true; track('xfer_relay_used'); } }
+      if (state === 'connected') {
+        p.fails = 0;
+        if (!p.upAt) { p.upAt = Date.now(); p.directTries = 0; }
+        if (l.path === 'relay' && !p.relayTracked) { p.relayTracked = true; track('xfer_relay_used'); }
+        // Off the relay mid-transfer: watched for a while, in case the direct path only half works (heal).
+        if (was === 'relay' && l.path !== 'relay' && l.path !== 'unknown') { p.moved = { at: Date.now(), progress: progressOf(p), still: Date.now() }; track('xfer_direct_found', { path: l.path, tries: p.directTries }); }
+      } else p.upAt = 0;
       render();
     }
   });
@@ -223,10 +237,12 @@ async function build(p) {
 }
 
 /** Starts the connection to `p` over: try number `tries`. `tell` says so to the other side first, so it does too. */
-function rebuild(p, tries, tell) {
-  debug(p, `start over, try ${tries}`);
+function rebuild(p, tries, tell, relayOnly = throughRelayOnly(p.fails, p.relay)) {
+  debug(p, `start over, try ${tries}${relayOnly ? ', relay only' : ''}`);
   p.tries = tries;
-  if (tell) sendSignal(p, { reset: tries });
+  p.upAt = 0;
+  p.moved = null;
+  if (tell) { p.nextRelayOnly = relayOnly; sendSignal(p, { reset: tries, r: relayOnly }); }
   p.link?.close();
   p.link = null;
   p.open = false;
@@ -246,12 +262,14 @@ function receiveSignal(p, sealed) {
     p.lastN = sealed.n;
     let data;
     try { data = JSON.parse(body); } catch { return; }
-    if (Number.isSafeInteger(data.reset)) { if (data.reset > p.tries) rebuild(p, data.reset, false); return; }
+    if (Number.isSafeInteger(data.reset)) { if (data.reset > p.tries) { p.nextRelayOnly = data.r === true; rebuild(p, data.reset, false); } return; }
     // From an older try of the other side: stale. From a newer one: it started over without us hearing it, so do too.
     const g = Number.isSafeInteger(data.g) ? data.g : 0;
     if (g < p.tries) { debug(p, 'dropped a message of try ' + g); return; }
     if (g > p.tries) rebuild(p, g, false);
     await p.ready;
+    // The other side looks for a direct path on a relayed link: this side allows every path too, then answers its offer.
+    if (data.direct === true) { if (!FORCE_RELAY && !p.noDirect) p.link?.tryDirect(); return; }
     await p.link?.handle(data);
   }).catch((e) => debug(p, 'signal: ' + (e?.message || e)));
 }
@@ -263,8 +281,9 @@ function heal() {
   for (const p of S.peers.values()) {
     if (p.left || !p.link) continue;
     const up = p.open && p.link.pc.connectionState === 'connected';
-    // Up, or nothing can be done now (the other side is away, our line is down): the clock starts again.
-    if (up || !p.here || S.lineState !== 'open') { p.since = now; continue; }
+    if (up) { p.since = now; direct(p, now); continue; }
+    // Nothing can be done now (the other side is away, our line is down): the clock starts again.
+    if (!p.here || S.lineState !== 'open') { p.since = now; continue; }
     if (shouldStartOver({ connected: false, since: p.since, now, pause: p.pause, tries: p.fails, polite: p.link.polite })) {
       p.fails += 1;
       rebuild(p, p.tries + 1, true);
@@ -272,6 +291,35 @@ function heal() {
   }
 }
 setInterval(heal, 2000);
+
+/** Bytes moved to or from `p` so far: what a stalled link does not change. */
+const progressOf = (p) => [...p.outs.values()].reduce((n, o) => n + (o.box.acked || 0), 0) + (p.active?.written || 0);
+const movingWith = (p) => [...p.outs.values()].some((o) => o.box.state === 'sending') || (p.active?.state === 'receiving' && !p.active.paused);
+
+/** On an up link: the path in use (ICE may have moved), a relayed one looking for a direct path now and then (the
+    offering side asks; both then allow every path), and one moved off the relay that carries nothing going back. */
+function direct(p, now) {
+  if (now - (p.pathAt || 0) >= 4000) { p.pathAt = now; p.link.refreshPath(); }
+  if (p.moved && p.path !== 'relay') {
+    const got = progressOf(p);
+    if (got !== p.moved.progress || !movingWith(p)) { p.moved.progress = got; p.moved.still = now; }
+    else if (now - p.moved.still > STALL_MS) {
+      debug(p, 'the direct path carries nothing: back to the relay');
+      track('xfer_direct_stalled', { path: p.path });
+      p.noDirect = true;
+      rebuild(p, p.tries + 1, true, true);
+      return;
+    }
+    if (now - p.moved.at > 5 * STALL_MS) p.moved = null;
+  }
+  if (S.role !== 'host' || FORCE_RELAY || p.noDirect || !p.upAt) return;
+  if (!lookForDirect({ relayed: p.path === 'relay', since: p.directAt || p.upAt, now, tries: p.directTries })) return;
+  p.directTries += 1;
+  p.directAt = now;
+  debug(p, `looking for a direct path (${p.directTries})`);
+  sendSignal(p, { direct: true, g: p.tries });
+  p.link.tryDirect();
+}
 
 function tryAgain() {
   for (const p of S.peers.values()) if (!p.left && p.fails >= MAX_TRIES) { p.fails = 0; rebuild(p, p.tries + 1, true); }
@@ -789,7 +837,7 @@ function renderOut() {
       if (['sending', 'paused'].includes(o.box.state)) {
         o.view = progressBlock({ paused: o.box.paused }, { pause: () => { o.box.paused ? o.box.resume() : o.box.pause(); p.w?.json({ t: o.box.paused ? 'pause' : 'resume', id: man.id }); render(); }, cancel: () => { o.box.cancel(); p.w?.json({ t: 'cancel', id: man.id }); render(); } });
         row.append(o.view.wrap);
-        if (p.path === 'relay') row.append(h('p', { class: 'sf-note', text: U.relaySlow }));
+        if (p.path === 'relay') row.append(h('p', { class: 'sf-note', text: relayNote(p) }));
       }
       card.append(row);
     }
@@ -892,7 +940,7 @@ function incomingCard(p, inc) {
     });
     card.append(inc.view.wrap);
     if (inc.continued) card.append(continuedNote(inc));
-    if (p.path === 'relay') card.append(h('p', { class: 'sf-note', text: U.relaySlow }));
+    if (p.path === 'relay') card.append(h('p', { class: 'sf-note', text: relayNote(p) }));
     if (inc.pausedByOther) card.append(h('p', { class: 'sf-note', text: U.pausedOther }));
     if (!p.open) card.append(h('p', { class: 'sf-note', text: U.reconnecting }));
   } else if (state === 'saved') { card.append(savedBlock(inc)); if (inc.continued) card.append(continuedNote(inc)); }
@@ -907,6 +955,11 @@ function incomingCard(p, inc) {
   card.append(tiles);
   return card;
 }
+
+/** Why it is relayed, as far as this page can tell: two devices in one Nearby lobby share an internet address, so they
+    are on one network and something there (or the Mac's Local Network setting) keeps them apart. */
+const sameNetwork = (p) => Boolean(S.viaNearby || (p.name && NEAR.peers.some((x) => x.name === p.name)));
+const relayNote = (p) => (sameNetwork(p) ? say(U.relaySameNet, { device: who(p) || U.otherDevice }) : U.relaySlow);
 
 const continuedNote = (inc) => h('p', { class: 'sf-note', text: say(U.continued, { folder: inc.continued.folder, files: count(U.files, inc.continued.files), size: size(inc.continued.bytes) }) });
 
@@ -1276,6 +1329,7 @@ for (const id of ['sf-files', 'sf-folder']) $('#' + id).addEventListener('cancel
 
 function invite(peer) {
   const m = S.offer.manifest;
+  S.viaNearby = true;
   const sent = NEAR.line?.to(peer.id, { t: 'invite', key: S.key, title: String(m.name).slice(0, 120), files: m.entries.length, size: m.total });
   if (!sent) { toast(U.nearbyOff); return; }
   NEAR.asked.set(peer.id, 'waiting');
@@ -1319,6 +1373,7 @@ $('#sf-invite-yes').addEventListener('click', () => {
   hideInvite();
   NEAR.line?.to(inv.from.id, { t: 'reply', ok: true });
   track('xfer_nearby_accept');
+  S.viaNearby = true;
   const url = base + '#k=' + inv.data.key;
   // Busy with another transfer here: the invitation opens beside it.
   if (S.role) { window.open(url, '_blank', 'noopener'); return; }
