@@ -2,9 +2,10 @@
    it refuses a name (TypeError), blocks a file when it is closed, or runs out of space. */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { folderSink, fallbackName } from '../tools/send-files/save.mjs';
+import { folderSink, fallbackName, earlierCopy } from '../tools/send-files/save.mjs';
 
-/** A folder on a fake disk. `rules`: refuse(name) → the name is not allowed; block(name) → its close fails; quota bytes. */
+/** A folder on a fake disk. `rules`: refuse(name) → the name is not allowed; block(name) → its close fails (true: an
+    AbortError, or the error's name); deny(name) → opening it for writing is a SecurityError; quota bytes. */
 function disk(rules = {}) {
   const calls = { lookups: 0 };
   let used = 0;
@@ -22,16 +23,21 @@ function disk(rules = {}) {
       this.kids.set(name, made);
       return made;
     }
+    get kind() { return 'directory'; }
+    async *entries() { for (const [name, kid] of this.kids) yield [name, kid]; }
     async removeEntry(name) { this.kids.delete(name); }
     tree(at = '') { return [...this.kids.values()].flatMap((k) => (k instanceof Dir ? k.tree(at + k.name + '/') : [[at + k.name, k.text]])).sort((a, b) => a[0].localeCompare(b[0])); }
   }
   class FileH {
     constructor(name) { this.name = name; this.text = null; }
+    get kind() { return 'file'; }
+    async getFile() { return { size: Buffer.byteLength(this.text ?? '') }; }
     async createWritable() {
+      if (rules.deny?.(this.name)) throw new DOMException('An operation that depends on state cached in an interface object was made but the state had changed since it was read from disk.', 'SecurityError');
       const parts = [];
       return {
         write: async (blob) => { used += blob.size; if (rules.quota !== undefined && used > rules.quota) throw new DOMException('full', 'QuotaExceededError'); parts.push(Buffer.from(await blob.arrayBuffer())); },
-        close: async () => { if (rules.block?.(this.name)) throw new DOMException('Blocked by the browser.', 'AbortError'); this.text = Buffer.concat(parts).toString(); },
+        close: async () => { const b = rules.block?.(this.name); if (b) throw new DOMException('Blocked by the browser.', b === true ? 'AbortError' : b); this.text = Buffer.concat(parts).toString(); },
         abort: async () => {}
       };
     }
@@ -70,9 +76,91 @@ test('a full disk stops the transfer, with its reason', async () => {
 });
 
 test('twenty files in a row that cannot be written stop it: the folder is the trouble, not the files', async () => {
-  const { root } = disk({ block: () => true });
+  const { root } = disk({ block: () => 'InvalidStateError' });
   const files = Array.from({ length: 30 }, (_, i) => [`w/f${i}.txt`, 'x']);
-  await assert.rejects(save(folderSink(root), files), { name: 'AbortError' });
+  await assert.rejects(save(folderSink(root), files), { name: 'InvalidStateError' });
+});
+
+test('a folder of files the browser refuses one by one (.git/hooks, a bin folder) is listed, and the rest arrives', async () => {
+  const { root } = disk({ block: (n) => (n.endsWith('.sample') ? 'SecurityError' : n.endsWith('.exe') ? 'AbortError' : false) });
+  const hooks = Array.from({ length: 30 }, (_, i) => [`w/.git/hooks/h${i}.sample`, '#!/bin/sh']);
+  const bins = Array.from({ length: 30 }, (_, i) => [`w/bin/t${i}.exe`, 'MZ']);
+  const r = await save(folderSink(root), [...hooks, ...bins, ['w/readme.md', 'hi']]);
+  assert.deepEqual(root.tree(), [['w/readme.md', 'hi']]);
+  assert.equal(r.problems.length, 60);
+});
+
+test('a file refused when opened for writing is tried once more under a plainer name', async () => {
+  const { root } = disk({ deny: (n) => n === 'update.sample' });
+  const r = await save(folderSink(root), [['w/hooks/update.sample', '#!'], ['w/hooks/ok.txt', 'ok']]);
+  assert.deepEqual(root.tree(), [['w/hooks/_update.sample', '#!'], ['w/hooks/ok.txt', 'ok']]);
+  assert.deepEqual(r.problems.map((p) => [p.path, p.as]), [['w/hooks/update.sample', '_update.sample']]);
+});
+
+/** A copy that stopped after `n` files: what the folder holds. */
+async function stoppedAfter(root, files, n) {
+  const sink = folderSink(root);
+  for (const [path, text] of files.slice(0, n)) { const w = await sink.open({ path, size: text.length }); await w.write(new TextEncoder().encode(text)); await w.close(); }
+  await sink.finish();
+}
+const entriesOf = (files) => files.map(([path, text], id) => ({ id, path, size: Buffer.byteLength(text) }));
+
+test('a stopped copy is continued in the same folder: what is there whole is not sent again', async () => {
+  const { root } = disk();
+  const files = [['w/a.txt', 'A'], ['w/sub/b.txt', 'BB'], ['w/sub/deep/c.txt', 'CCC'], ['w/d.txt', 'DDDD']];
+  await stoppedAfter(root, files, 2);
+  // Left by a copy killed while writing c.txt: an empty file of a name it was making.
+  (await (await (await root.getDirectoryHandle('w')).getDirectoryHandle('sub')).getDirectoryHandle('deep', { create: true })).getFileHandle('c.txt', { create: true });
+  const found = await earlierCopy(root, entriesOf(files));
+  assert.deepEqual([...found.have], [0, 1]);
+  assert.equal(found.bytes, 3);
+  const r = await save(folderSink(root, found), files.filter((_, i) => !found.have.has(i)));
+  assert.deepEqual(root.tree(), [['w/a.txt', 'A'], ['w/d.txt', 'DDDD'], ['w/sub/b.txt', 'BB'], ['w/sub/deep/c.txt', 'CCC']]);
+  assert.equal(r.name, 'w');
+  assert.deepEqual(r.problems, []);
+});
+
+test('a file of another size there is kept, and the one sent goes next to it', async () => {
+  const { root } = disk();
+  await stoppedAfter(root, [['w/a.txt', 'old text']], 1);
+  const files = [['w/a.txt', 'new'], ['w/b.txt', 'B']];
+  const found = await earlierCopy(root, entriesOf(files));
+  assert.equal(found.have.size, 0);
+  // Nothing of it there: a new copy, as before.
+  await save(folderSink(root, found), files);
+  assert.deepEqual(root.tree(), [['w (2)/a.txt', 'new'], ['w (2)/b.txt', 'B'], ['w/a.txt', 'old text']]);
+});
+
+test('a size that differs inside a continued copy does not overwrite: "name (2)"', async () => {
+  const { root } = disk();
+  await stoppedAfter(root, [['w/a.txt', 'A'], ['w/b.txt', 'mine']], 2);
+  const files = [['w/a.txt', 'A'], ['w/b.txt', 'theirs!']];
+  const found = await earlierCopy(root, entriesOf(files));
+  await save(folderSink(root, found), files.filter((_, i) => !found.have.has(i)));
+  assert.deepEqual(root.tree(), [['w/a.txt', 'A'], ['w/b (2).txt', 'theirs!'], ['w/b.txt', 'mine']]);
+});
+
+test('the picked folder may be the stopped copy itself', async () => {
+  const { root } = disk();
+  await stoppedAfter(root, [['w/a.txt', 'A'], ['w/s/b.txt', 'B']], 2);
+  const w = await root.getDirectoryHandle('w');
+  const files = [['w/a.txt', 'A'], ['w/s/b.txt', 'B'], ['w/s/c.txt', 'C']];
+  const found = await earlierCopy(w, entriesOf(files));
+  assert.equal(found.inside, 'w');
+  assert.deepEqual([...found.have], [0, 1]);
+  const r = await save(folderSink(w, found), files.slice(2));
+  assert.deepEqual(root.tree(), [['w/a.txt', 'A'], ['w/s/b.txt', 'B'], ['w/s/c.txt', 'C']]);
+  assert.equal(r.name, 'w');
+});
+
+test('loose files continue too', async () => {
+  const { root } = disk();
+  await stoppedAfter(root, [['1.jpg', 'one']], 1);
+  const files = [['1.jpg', 'one'], ['2.jpg', 'two']];
+  const found = await earlierCopy(root, entriesOf(files));
+  assert.deepEqual([...found.have], [0]);
+  await save(folderSink(root, found), files.slice(1));
+  assert.deepEqual(root.tree(), [['1.jpg', 'one'], ['2.jpg', 'two']]);
 });
 
 test('the same folder sent twice goes to "name (2)"; inside a folder it made, the disk is not asked about every name', async () => {

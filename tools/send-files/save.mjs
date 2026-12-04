@@ -2,7 +2,8 @@
    open(entry) gives a writer { write(bytes), close() }; finish() when all are in; abort() when cancelled.
 
    - folder: straight into a folder the person picks (File System Access, Chromium), the tree as sent, constant memory.
-     Existing files are never overwritten: "name (2).ext" instead.
+     Existing files are never overwritten: "name (2).ext" instead (an empty file left by a stopped copy excepted).
+     A folder that holds an earlier, stopped copy of the same files is continued: earlierCopy finds what is there whole.
    - zip:    one .zip streamed as files arrive (client-zip: STORE, ZIP64, UTF-8 names, dates kept), into a file the person
      picks (Chromium) or into a download at the end.
    - files:  each file in memory, then downloaded or shared (phones: Save to Photos via the share sheet). */
@@ -50,6 +51,64 @@ async function freeName(dir, name) {
   throw new Error('no_free_name');
 }
 
+/** In a folder with an earlier copy: the name itself when free or an empty file (a copy stopped before writing it). */
+async function mergeName(dir, name) {
+  try { const f = await (await dir.getFileHandle(name)).getFile(); if (f.size === 0) return name; } catch (e) {
+    if (e?.name === 'NotFoundError' && !(await exists(dir, name))) return name;
+  }
+  return freeName(dir, name);
+}
+
+/**
+ * What an earlier, stopped copy of these files left in the folder picked: `have`, the entries there whole (same name,
+ * same size; a browser writes a file to its place only when it is complete, so a whole size is a finished file).
+ * The copy is either in a folder of the offer's top name, or the picked folder is that folder itself (`inside`).
+ * Returns { have: Set<entry id>, bytes, merge: Set<top name, or '' for loose files>, inside: top name | null }.
+ */
+export async function earlierCopy(root, entries, { budgetMs = 15_000, now = () => Date.now() } = {}) {
+  const until = now() + budgetMs;
+  const listing = new Map();
+  /** A folder's files by name with their handles, read once. */
+  const list = async (dir) => {
+    if (!listing.has(dir)) listing.set(dir, (async () => {
+      const files = new Map(), dirs = new Map();
+      try { for await (const [name, h] of dir.entries()) (h.kind === 'directory' ? dirs : files).set(name, h); } catch { /* unreadable: nothing there */ }
+      return { files, dirs };
+    })());
+    return listing.get(dir);
+  };
+  const tryIn = async (base, strip) => {
+    const have = new Set(), merge = new Set();
+    let bytes = 0;
+    const folders = new Map([['', base]]);
+    for (const e of entries) {
+      if (now() > until) break;
+      let parts = e.path.split('/');
+      if (strip) { if (parts[0] !== strip || parts.length < 2) continue; parts = parts.slice(1); }
+      let at = '', dir = base;
+      for (const name of parts.slice(0, -1)) {
+        const next = at + '/' + name;
+        if (!folders.has(next)) folders.set(next, dir ? (await list(dir)).dirs.get(name) || null : null);
+        dir = folders.get(next);
+        at = next;
+        if (!dir) break;
+      }
+      if (!dir) continue;
+      const handle = (await list(dir)).files.get(parts.at(-1));
+      if (!handle) continue;
+      try { if ((await handle.getFile()).size !== e.size) continue; } catch { continue; }
+      have.add(e.id);
+      bytes += e.size;
+      merge.add(strip ? '' : parts.length > 1 ? parts[0] : '');
+    }
+    return { have, bytes, merge: strip ? new Set() : merge, inside: strip || null };
+  };
+  const top = entries[0]?.path.includes('/') ? entries[0].path.split('/')[0] : null;
+  const found = [await tryIn(root, null)];
+  if (top && root.name === top) found.push(await tryIn(root, top));
+  return found.sort((a, b) => b.have.size - a.have.size)[0];
+}
+
 /** Shell links and class ids: Chrome will not write them to a disk (a click on one runs something). */
 const SHELL = /\.(lnk|scf|url|\{[0-9a-f-]{36}\})$/i;
 
@@ -66,9 +125,12 @@ export function fallbackName(name) {
 
 /** Errors after which nothing more can be written there: the transfer stops. Any other stops only that one file. */
 const FATAL = new Set(['QuotaExceededError', 'NotAllowedError', 'NotFoundError']);
+/** Refusals of one file (its name, its kind: Chrome blocks some files, such as scripts in a .git folder or programs Safe
+   Browsing stops), never of the folder: a folder full of them (.git/hooks, a bin folder) is not a reason to stop. */
+const ONE_FILE = new Set(['TypeError', 'SecurityError', 'TypeMismatchError', 'AbortError']);
 /** Files closed in the background at once: small files do not wait on the disk one by one. */
 const CLOSING = 8;
-/** Failures in a row that mean the folder, not the files, is the trouble. */
+/** Other failures in a row that mean the folder, not the files, is the trouble. */
 const IN_A_ROW = 20;
 
 /**
@@ -76,10 +138,14 @@ const IN_A_ROW = 20;
  * blocks) is written under another name or left out, and listed in `problems`; the transfer goes on. A full disk, a
  * permission taken back or a folder gone stops it.
  */
-export function folderSink(root) {
-  /** Folders by path: their handle, and whether this transfer made them (then only its own names are in them). */
-  const dirs = new Map([['', { handle: root, ours: false, names: new Set() }]]);
-  const renamed = new Map();
+export function folderSink(root, { merge = new Set(), inside = null } = {}) {
+  /** Folders by path: their handle, whether this transfer made them (then only its own names are in them), and whether
+      they hold an earlier copy being continued (then folders in them are opened, not made anew). */
+  const dirs = new Map([['', { handle: root, ours: false, merge: merge.has('') || Boolean(inside), names: new Set() }]]);
+  const renamed = new Map([...merge].filter(Boolean).map((n) => [n, n]));
+  if (inside) renamed.set(inside, root.name);
+  /** The path in the folder: without its top folder when the person picked that folder itself. */
+  const place = (path) => (inside && path.startsWith(inside + '/') ? path.slice(inside.length + 1) : path);
   const problems = [];
   const writing = new Set();
   const closing = new Set();
@@ -88,13 +154,14 @@ export function folderSink(root) {
   const isFatal = (e) => FATAL.has(e?.name) || inARow >= IN_A_ROW;
   const check = () => { if (fatal) throw fatal; };
   const failed = (entry, e, as = null) => {
-    inARow += 1;
+    if (!ONE_FILE.has(e?.name) && !(e instanceof TypeError)) inARow += 1;
     problems.push({ path: entry.path, error: e?.name || 'Error', message: String(e?.message || e).slice(0, 200), as });
     if (isFatal(e)) fatal ??= Object.assign(e instanceof Error ? e : new Error(String(e)), { path: entry.path });
   };
 
   /** A free name in a folder; in one this transfer made, without asking the disk. */
   const free = async (dir, name) => {
+    if (dir.merge) return mergeName(dir.handle, name);
     if (!dir.ours) return freeName(dir.handle, name);
     let out = name, n = 2;
     while (dir.names.has(out.toLowerCase())) out = numbered(name, n++);
@@ -106,7 +173,7 @@ export function folderSink(root) {
     let as = isFree ? name : await free(dir, name);
     let handle;
     try { handle = await get(as); } catch (e) {
-      if (e?.name !== 'TypeError' && !(e instanceof TypeError)) throw e;
+      if (!ONE_FILE.has(e?.name) && !(e instanceof TypeError)) throw e;
       as = await free(dir, fallbackName(name));
       handle = await get(as);
     }
@@ -114,17 +181,24 @@ export function folderSink(root) {
     return { handle, as };
   };
   const dirOf = async (path) => {
-    const parts = path.split('/').slice(0, -1);
+    const parts = place(path).split('/').slice(0, -1);
     let at = '', dir = dirs.get('');
     for (let i = 0; i < parts.length; i++) {
       let name = parts[i];
       at += '/' + name;
+      if (!dirs.has(at) && (i === 0 ? merge.has(name) || Boolean(inside) : dir.merge)) {
+        // Continuing an earlier copy: its folders are opened as they are (a file in the way: a new name after all).
+        try { dirs.set(at, { handle: await dir.handle.getDirectoryHandle(name, { create: true }), ours: false, merge: true, names: new Set() }); } catch (e) {
+          if (e?.name !== 'TypeMismatchError') throw e;
+        }
+      }
       if (!dirs.has(at)) {
         // The top folder gets a free name once (the same folder sent twice: " (2)"), so it is always new, as is all in it.
-        if (i === 0 && !renamed.has(name)) renamed.set(name, await freeName(dir.handle, name));
-        if (i === 0) name = renamed.get(name);
-        const made = await make(dir, name, 'dir', i === 0);
-        if (i === 0) renamed.set(parts[0], made.as);
+        const top = i === 0 && !inside;
+        if (top && !renamed.has(name)) renamed.set(name, await freeName(dir.handle, name));
+        if (top) name = renamed.get(name);
+        const made = await make(dir, name, 'dir', top);
+        if (top) renamed.set(parts[0], made.as);
         dirs.set(at, { handle: made.handle, ours: true, names: new Set() });
       }
       dir = dirs.get(at);
@@ -146,7 +220,13 @@ export function folderSink(root) {
       try {
         dir = await dirOf(entry.path);
         made = await make(dir, want, 'file');
-        stream = await made.handle.createWritable();
+        try { stream = await made.handle.createWritable(); } catch (e) {
+          // Refused for its name or kind: once more under a plainer name.
+          if (e?.name !== 'SecurityError' || made.as !== want) throw e;
+          remove();
+          made = await make(dir, fallbackName(want), 'file');
+          stream = await made.handle.createWritable();
+        }
       } catch (e) {
         remove();
         failed(entry, e);

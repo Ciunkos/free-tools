@@ -9,7 +9,7 @@ import { pauseBefore, throughRelayOnly, shouldStartOver, MAX_TRIES } from './ret
 import { wire, Outbox, Inbox, whyOf } from './transfer.mjs';
 import { readControl, decodeFrame, RelayServers, buildManifest, manifestCollector, manifestParts, packManifest, toRanges, fileKind, extOf, formatBytes, describeDevice, countBucket, sizeBucket, VERSION } from './protocol.mjs';
 import { fromInput, fromDrop, fromPaste, withoutClutter, titleOf, thumbnails } from './pick.mjs';
-import { can, pickFolder, folderSink, pickZipFile, zipSink, memorySink, downloadAll } from './save.mjs';
+import { can, pickFolder, folderSink, earlierCopy, pickZipFile, zipSink, memorySink, downloadAll } from './save.mjs';
 import { packCode, unpackCode } from './codes.mjs';
 import { fileIcon, folderIcon, GLYPH } from './icons.mjs';
 import { nearbyLine } from './nearby.mjs';
@@ -482,12 +482,29 @@ const zipName = (man) => {
 async function accept(p, inc) {
   if (p.active?.state === 'receiving') { toast(U.waitCurrent); return; }
   const man = inc.manifest;
-  let sink;
+  let sink, have = new Set();
+  inc.continued = null;
   try {
-    if (inc.mode === 'folder') sink = folderSink(await pickFolder());
+    if (inc.mode === 'folder') {
+      const root = await pickFolder();
+      // An earlier copy that stopped (a dropped line, a full disk, a closed tab) is continued: what is there whole stays.
+      inc.checking = true;
+      render();
+      const wanted = man.entries.filter((e) => !inc.skip.has(e.id));
+      const found = await earlierCopy(root, wanted).catch(() => null);
+      inc.checking = false;
+      if (found?.have.size) {
+        have = found.have;
+        inc.continued = { files: found.have.size, bytes: found.bytes, folder: found.inside ? root.name : [...found.merge][0] || root.name };
+        track('xfer_continue', { files: countBucket(found.have.size), all: found.have.size === wanted.length });
+      }
+      sink = folderSink(root, found?.have.size ? found : {});
+    }
     else if (inc.mode === 'zip') sink = await zipSink(zipName(man), can.pickFile() ? await pickZipFile(zipName(man)) : null);
     else sink = memorySink();
   } catch (e) {
+    inc.checking = false;
+    render();
     if (e?.name !== 'AbortError') { toast(String(e?.message || e)); reportError(e, { tool: 'send-files', where: 'pick_target', mode: inc.mode }); }
     return;
   }
@@ -512,7 +529,7 @@ async function accept(p, inc) {
     }
   });
   p.active = inc.inbox;
-  p.w.json(inc.inbox.accept(toRanges([...inc.skip])));
+  p.w.json(inc.inbox.accept(toRanges([...new Set([...inc.skip, ...have])].sort((a, b) => a - b))));
   render();
 }
 
@@ -861,8 +878,9 @@ function incomingCard(p, inc) {
     card.append(modes(man, inc));
     const planned = man.entries.filter((e) => !inc.skip.has(e.id)).reduce((n, e) => n + e.size, 0);
     if ((inc.mode === 'files' || (inc.mode === 'zip' && !can.pickFile())) && planned > MEMORY_WARN) card.append(h('p', { class: 'sf-note', text: U.memoryNote }));
-    const go = btn(U.accept, GLYPH.check, () => accept(p, inc), 'drop-btn drop-btn-sm sf-accept');
-    go.disabled = !p.open || inc.skip.size === man.entries.length;
+    const go = btn(inc.checking ? U.checking : U.accept, GLYPH.check, () => accept(p, inc), 'drop-btn drop-btn-sm sf-accept');
+    go.disabled = !p.open || inc.checking || inc.skip.size === man.entries.length;
+    if (inc.tried && inc.mode === 'folder') card.append(h('p', { class: 'sf-note', text: U.continueHint }));
     // The other page is gone: nothing can be accepted until it is back (its status line says so).
     if (!isGone(p)) card.append(h('div', { class: 'sf-row sf-decide' }, go, btn(U.decline, null, () => decline(p, inc), 'btn sf-btn-quiet')));
     return card;
@@ -873,21 +891,24 @@ function incomingCard(p, inc) {
       cancel: () => { p.w.json({ t: 'cancel', id: man.id }); inc.inbox.cancel(); render(); }
     });
     card.append(inc.view.wrap);
+    if (inc.continued) card.append(continuedNote(inc));
     if (p.path === 'relay') card.append(h('p', { class: 'sf-note', text: U.relaySlow }));
     if (inc.pausedByOther) card.append(h('p', { class: 'sf-note', text: U.pausedOther }));
     if (!p.open) card.append(h('p', { class: 'sf-note', text: U.reconnecting }));
-  } else if (state === 'saved') card.append(savedBlock(inc));
+  } else if (state === 'saved') { card.append(savedBlock(inc)); if (inc.continued) card.append(continuedNote(inc)); }
   else if (state === 'failed') {
     const e = inc.inbox?.error;
     card.append(h('p', { class: 'sf-note sf-error', text: say(U.failed, { why: U.why[e ? whyOf(e) : inc.why] || U.why.write_error }) }));
     if (e?.path) card.append(h('p', { class: 'sf-note', text: say(U.failedFile, { path: e.path, error: e.name || String(e.message || e) }) }));
     // The offer still stands on the other side: pick another place (another disk, a .zip) and go again.
-    if (p.open) card.append(h('div', { class: 'sf-row' }, btn(U.tryElsewhere, GLYPH.folder, () => { inc.inbox = null; inc.why = null; if (p.active?.state !== 'receiving') p.active = null; render(); }, 'btn btn-sm')));
+    if (p.open) card.append(h('div', { class: 'sf-row' }, btn(U.tryElsewhere, GLYPH.folder, () => { inc.inbox = null; inc.why = null; inc.tried = true; if (p.active?.state !== 'receiving') p.active = null; render(); }, 'btn btn-sm')));
   }
   else if (state === 'canceled') card.append(h('p', { class: 'sf-note', text: inc.byOther ? relayText(inc.why) || U.canceledByOther : U.canceled }));
   card.append(tiles);
   return card;
 }
+
+const continuedNote = (inc) => h('p', { class: 'sf-note', text: say(U.continued, { folder: inc.continued.folder, files: count(U.files, inc.continued.files), size: size(inc.continued.bytes) }) });
 
 function selection(man, inc, gs) {
   const box = h('details', { class: 'sf-select' });

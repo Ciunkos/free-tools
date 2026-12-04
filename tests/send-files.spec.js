@@ -155,7 +155,35 @@ test('into a folder: a name the disk refuses is saved under another, a blocked f
   await close();
 });
 
-test('a full disk stops it with the reason; the sender hears why; "Save somewhere else" then gets everything', async ({ browser }) => {
+test('a folder the browser refuses file by file (.git/hooks) does not stop the transfer', async ({ browser }) => {
+  const root = mkdtempSync(join(tmpdir(), 'send-files-git-'));
+  const dir = join(root, 'repo');
+  mkdirSync(join(dir, '.git', 'hooks'), { recursive: true });
+  for (let i = 0; i < 25; i++) writeFileSync(join(dir, '.git', 'hooks', `hook-${i}.sample`), '#!/bin/sh\n');
+  writeFileSync(join(dir, 'main.go'), 'package main\n');
+  const { pa, pb, b, errors, close } = await pair(browser);
+  await b.addInitScript(() => {
+    window.showDirectoryPicker = async () => navigator.storage.getDirectory();
+    const make = FileSystemFileHandle.prototype.createWritable;
+    FileSystemFileHandle.prototype.createWritable = async function (o) {
+      const w = await make.call(this, o);
+      if (this.name.endsWith('.sample')) w.close = () => Promise.reject(new DOMException('Refused.', 'SecurityError'));
+      return w;
+    };
+  });
+  await pa.goto(URL);
+  await pa.locator('#sf-folder').setInputFiles(dir);
+  await pb.goto(await linkOf(pa));
+  const card = pb.locator('.sf-incoming');
+  await card.locator('.sf-modes button', { hasText: 'Into a folder' }).click({ timeout: 20000 });
+  await card.locator('.sf-accept').click();
+  await expect(card.locator('.sf-done-h')).toContainText('Saved into repo', { timeout: 20000 });
+  await expect(card.locator('.sf-problems summary')).toHaveText('25 files are not as sent');
+  expect(errors).toEqual([]);
+  await close();
+});
+
+test('a full disk stops it with the reason; the sender hears why; "Try again" into the same folder continues the copy', async ({ browser }) => {
   const f = fixture();
   const { pa, pb, b, errors, close } = await pair(browser);
   await b.addInitScript(() => {
@@ -178,11 +206,22 @@ test('a full disk stops it with the reason; the sender hears why; "Save somewher
   await expect(card.locator('.sf-error')).toHaveText('The transfer stopped: the disk is full', { timeout: 20000 });
   await expect(card).toContainText('File: project/src/deep/data.bin (QuotaExceededError)');
   await expect(pa.locator('.sf-to-state')).toContainText('could not save it: the disk is full');
-  await card.getByRole('button', { name: 'Save somewhere else' }).click();
+  await card.getByRole('button', { name: 'Try again' }).click();
+  await expect(card).toContainText('Pick the same folder to continue where it stopped');
   await card.locator('.sf-modes button', { hasText: 'Into a folder' }).click();
   await card.locator('.sf-accept').click();
-  await expect(card.locator('.sf-done-h')).toContainText('Saved into project (2)', { timeout: 20000 });
+  // The same folder: what the first try wrote whole stays, the rest arrives next to it, nothing is copied twice.
+  await expect(card.locator('.sf-done-h')).toContainText('Saved into project', { timeout: 20000 });
+  await expect(card.locator('.sf-done-h')).not.toContainText('(2)');
+  await expect(card).toContainText(/Continued in “project”: \d+ files? \(.+\) were already there/);
   await expect(pa.locator('.sf-to-done')).toContainText('Sent to');
+  const tree = await pb.evaluate(async () => {
+    const out = [];
+    const walk = async (d, at) => { for await (const [n, h] of d.entries()) { if (n.endsWith('.crswap')) continue; if (h.kind === 'directory') await walk(h, at + n + '/'); else out.push(at + n + '=' + (await h.getFile()).size); } };
+    await walk(await navigator.storage.getDirectory(), '');
+    return out.sort();
+  });
+  expect(tree).toEqual(['project/README.md=8', 'project/src/app.js=15', 'project/src/deep/data.bin=' + f.big.length, 'project/src/deep/empty.txt=0']);
   expect(errors).toEqual([]);
   await close();
 });
