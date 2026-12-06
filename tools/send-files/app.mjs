@@ -9,7 +9,7 @@ import { pauseBefore, throughRelayOnly, shouldStartOver, MAX_TRIES, lookForDirec
 import { wire, Outbox, Inbox, whyOf } from './transfer.mjs';
 import { readControl, decodeFrame, RelayServers, buildManifest, manifestCollector, manifestParts, packManifest, toRanges, fileKind, extOf, formatBytes, describeDevice, countBucket, sizeBucket, VERSION } from './protocol.mjs';
 import { fromInput, fromDrop, fromPaste, withoutClutter, titleOf, thumbnails } from './pick.mjs';
-import { can, pickFolder, folderSink, earlierCopy, pickZipFile, zipSink, memorySink, downloadAll } from './save.mjs';
+import { can, pickFolder, folderSink, earlierCopy, pickZipFile, zipSink, pickSaveFile, fileSink, memorySink, downloadAll } from './save.mjs';
 import { packCode, unpackCode } from './codes.mjs';
 import { fileIcon, folderIcon, GLYPH } from './icons.mjs';
 import { nearbyLine, byDevice } from './nearby.mjs';
@@ -18,6 +18,8 @@ const U = strings();
 const lang = U.lang === 'pl' ? 'pl' : 'en';
 const RELAY_MAX = 5e9;
 const MEMORY_WARN = 1.5e9;
+/** From this size one file is saved to a picked file by default rather than downloaded. */
+const SAVE_TO_AT = 200e6;
 const ME = describeDevice(navigator.userAgent, navigator.maxTouchPoints);
 const touch = matchMedia('(pointer: coarse)').matches;
 const rules = new Intl.PluralRules(lang === 'pl' ? 'pl-PL' : 'en-US');
@@ -517,7 +519,8 @@ function incoming(p, man) {
   if (inc?.inbox?.state === 'receiving') { p.w.json(inc.inbox.resumeMessage()); return; }
   if (inc) return;
   const files = man.entries.length;
-  const mode = files === 1 ? 'files' : can.folder() && !touch ? 'folder' : touch && files <= 50 ? 'files' : 'zip';
+  // One big file is written to disk as it arrives where a browser can (a download is held in memory until the end).
+  const mode = files === 1 ? (can.pickFile() && !touch && man.total >= SAVE_TO_AT ? 'save' : 'files') : can.folder() && !touch ? 'folder' : touch && files <= 50 ? 'files' : 'zip';
   p.ins.set(man.id, { manifest: man, thumbs: p.early?.get(man.id) || new Map(), inbox: null, skip: new Set(), mode, samples: [] });
   p.early?.delete(man.id);
   p.badList = false;
@@ -558,6 +561,7 @@ async function accept(p, inc) {
       }
       sink = folderSink(root);
     }
+    else if (inc.mode === 'save') sink = await fileSink(await pickSaveFile(man.entries[0].path.split('/').pop()));
     else if (inc.mode === 'zip') sink = await zipSink(zipName(man), can.pickFile() ? await pickZipFile(zipName(man)) : null);
     else sink = memorySink();
   } catch (e) {
@@ -1051,6 +1055,7 @@ function selection(man, inc, gs) {
 function modes(man, inc) {
   const many = man.entries.length > 1;
   const options = [
+    can.pickFile() && !many && !touch ? ['save', U.modeSave, GLYPH.folder, U.modeSaveHint] : null,
     can.folder() && many ? ['folder', U.modeFolder, GLYPH.folder, U.modeFolderHint] : null,
     many ? ['zip', U.modeZip, GLYPH.zip, U.modeZipHint] : null,
     ['files', many ? U.modeFiles : U.modeFile, GLYPH.files, U.modeFilesHint]
@@ -1091,7 +1096,7 @@ function savedBlock(inc) {
   const wrap = h('div', { class: 'sf-done' });
   const head = h('p', { class: 'sf-done-h' });
   head.insertAdjacentHTML('afterbegin', GLYPH.check);
-  head.append(h('span', { text: r.kind === 'folder' ? say(U.savedFolder, { name: r.name }) : r.kind === 'zip' ? say(U.savedZip, { name: r.name }) : U.savedAll }));
+  head.append(h('span', { text: r.kind === 'folder' ? say(U.savedFolder, { name: r.name }) : r.kind === 'zip' || r.kind === 'file' ? say(U.savedZip, { name: r.name }) : U.savedAll }));
   wrap.append(head);
   const took = tookText(inc.inbox.planned, inc.startedAt, inc.endedAt);
   if (took) wrap.append(h('p', { class: 'sf-note sf-took', text: took }));

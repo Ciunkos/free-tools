@@ -283,6 +283,36 @@ test('keyboard: focus stays in the card as it changes, from Accept to what the d
   await close();
 });
 
+test('one big file is saved to a file picked, written as it arrives, not held in memory', async ({ browser }) => {
+  const root = mkdtempSync(join(tmpdir(), 'send-files-big-'));
+  const path = join(root, 'movie.mov');
+  const big = Buffer.alloc(210e6);
+  for (let i = 0; i < big.length; i += 4096) big[i] = (i / 4096) & 255;
+  writeFileSync(path, big);
+  const { pa, pb, b, errors, close } = await pair(browser);
+  await b.addInitScript(() => {
+    window.showSaveFilePicker = async ({ suggestedName }) => { window.__asked = suggestedName; return (await navigator.storage.getDirectory()).getFileHandle(suggestedName, { create: true }); };
+  });
+  await pa.goto(URL);
+  await pa.locator('#sf-files').setInputFiles(path);
+  await pb.goto(await linkOf(pa));
+  const card = pb.locator('.sf-incoming');
+  await expect(card.locator('.sf-modes [aria-checked="true"]')).toHaveText('Save to…', { timeout: 20000 });
+  await card.locator('.sf-accept').click();
+  await expect(card.locator('.sf-done-h')).toContainText('Saved movie.mov', { timeout: 60000 });
+  expect(await pb.evaluate(() => window.__asked)).toBe('movie.mov');
+  const got = await pb.evaluate(async () => {
+    const f = await (await (await navigator.storage.getDirectory()).getFileHandle('movie.mov')).getFile();
+    const bytes = new Uint8Array(await f.arrayBuffer());
+    let sum = 0; for (let i = 0; i < bytes.length; i += 4096) sum = (sum + bytes[i] * (i / 4096 + 1)) % 1e9;
+    return { size: f.size, sum };
+  });
+  let sum = 0; for (let i = 0; i < big.length; i += 4096) sum = (sum + big[i] * (i / 4096 + 1)) % 1e9;
+  expect(got).toEqual({ size: big.length, sum });
+  expect(errors).toEqual([]);
+  await close();
+});
+
 test('when the sending page is closed, the receiving page says so within seconds and no longer offers to accept', async ({ browser }) => {
   const f = fixture();
   const { a, pa, pb, close } = await pair(browser);

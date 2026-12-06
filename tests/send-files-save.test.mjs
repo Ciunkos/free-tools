@@ -2,7 +2,7 @@
    it refuses a name (TypeError), blocks a file when it is closed, or runs out of space. */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { folderSink, fallbackName, earlierCopy } from '../tools/send-files/save.mjs';
+import { folderSink, fallbackName, earlierCopy, fileSink } from '../tools/send-files/save.mjs';
 
 /** A folder on a fake disk. `rules`: refuse(name) → the name is not allowed; block(name) → its close fails (true: an
     AbortError, or the error's name); deny(name) → opening it for writing is a SecurityError; quota bytes. */
@@ -225,4 +225,19 @@ test('fallback names keep dotfiles and never come back unchanged', () => {
   assert.equal(fallbackName('ok.txt'), '_ok.txt');
   assert.equal(fallbackName('a​b.txt '), 'a_b.txt');
   assert.equal(fallbackName('   '), 'file');
+});
+
+test('one file to a file picked: written as it arrives, and a cancel leaves nothing half done', async () => {
+  const { root } = disk();
+  const handle = await root.getFileHandle('movie.mov', { create: true });
+  const sink = await fileSink(handle);
+  const w = await sink.open({ path: 'movie.mov', size: 6 });
+  await w.write(new TextEncoder().encode('abc')); await w.write(new TextEncoder().encode('def'));
+  await w.close();
+  assert.deepEqual(await sink.finish(), { kind: 'file', name: 'movie.mov' });
+  assert.deepEqual(root.tree(), [['movie.mov', 'abcdef']]);
+  let aborted = false;
+  const other = await fileSink({ name: 'x', createWritable: async () => ({ write: async () => {}, close: async () => {}, abort: async () => { aborted = true; } }) });
+  await other.abort();
+  assert.equal(aborted, true);
 });

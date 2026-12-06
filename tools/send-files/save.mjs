@@ -348,6 +348,26 @@ export async function zipSink(name, handle = null) {
   };
 }
 
+/* ---------- one file, to a file picked ---------- */
+
+/** Where one file goes (Chromium): a save dialog with its name. */
+export async function pickSaveFile(name) {
+  return window.showSaveFilePicker({ id: 'send-files', suggestedName: name, startIn: 'downloads' });
+}
+
+/** One file written to disk as it arrives: constant memory, whatever its size (a download is held in memory). */
+export async function fileSink(handle) {
+  const stream = await handle.createWritable();
+  const b = batcher(stream);
+  let closed = false;
+  return {
+    kind: 'file',
+    async open() { return { write: (bytes) => b.write(bytes), close: async () => { await b.flush(); await stream.close(); closed = true; } }; },
+    async finish() { return { kind: 'file', name: handle.name }; },
+    async abort() { if (!closed) await stream.abort?.().catch(() => {}); }
+  };
+}
+
 /* ---------- files in memory ---------- */
 
 export function memorySink() {
