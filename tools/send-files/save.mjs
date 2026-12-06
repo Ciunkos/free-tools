@@ -51,20 +51,22 @@ async function freeName(dir, name) {
   throw new Error('no_free_name');
 }
 
-/** In a folder with an earlier copy: the name itself when free or an empty file (a copy stopped before writing it). */
-async function mergeName(dir, name) {
-  try { const f = await (await dir.getFileHandle(name)).getFile(); if (f.size === 0) return name; } catch (e) {
-    if (e?.name === 'NotFoundError' && !(await exists(dir, name))) return name;
+/** In a folder with an earlier copy: whether `name` can be written, being free or an empty file (a copy stopped before
+    writing it). Names this transfer used are the caller's to rule out: its own files are empty until they are closed. */
+async function mergeFree(dir, name) {
+  try { return (await (await dir.getFileHandle(name)).getFile()).size === 0; } catch (e) {
+    return e?.name === 'NotFoundError' && !(await exists(dir, name));
   }
-  return freeName(dir, name);
 }
 
 /**
- * What an earlier, stopped copy of these files left in the folder picked: `have`, the entries there whole (same name,
- * same size; a browser writes a file to its place only when it is complete, so a whole size is a finished file).
+ * What an earlier, stopped copy of these files left in the folder picked: `have`, the entries there whole: same name,
+ * same size (a browser writes a file to its place only when it is complete, so a whole size is a finished file), and
+ * written after the file it copies last changed (one edited since, even to the same size, is sent again).
  * The copy is either in a folder of the offer's top name, or the picked folder is that folder itself (`inside`).
  * Returns { have: Set<entry id>, bytes, merge: Set<top name, or '' for loose files>, inside: top name | null }.
  */
+const SKEW_MS = 2000;
 export async function earlierCopy(root, entries, { budgetMs = 15_000, now = () => Date.now() } = {}) {
   const until = now() + budgetMs;
   const listing = new Map();
@@ -96,16 +98,23 @@ export async function earlierCopy(root, entries, { budgetMs = 15_000, now = () =
       if (!dir) continue;
       const handle = (await list(dir)).files.get(parts.at(-1));
       if (!handle) continue;
-      try { if ((await handle.getFile()).size !== e.size) continue; } catch { continue; }
+      try {
+        const there = await handle.getFile();
+        if (there.size !== e.size) continue;
+        // Two seconds of room for the two clocks; a copy older than the file's last change is not this file.
+        if (e.mtime && there.lastModified && there.lastModified + SKEW_MS < e.mtime) continue;
+      } catch { continue; }
       have.add(e.id);
       bytes += e.size;
       merge.add(strip ? '' : parts.length > 1 ? parts[0] : '');
     }
     return { have, bytes, merge: strip ? new Set() : merge, inside: strip || null };
   };
+  // The picked folder as the copy itself: only when everything sent is in that one folder (else the rest lands in it).
   const top = entries[0]?.path.includes('/') ? entries[0].path.split('/')[0] : null;
+  const oneTop = top && entries.every((e) => e.path.startsWith(top + '/'));
   const found = [await tryIn(root, null)];
-  if (top && root.name === top) found.push(await tryIn(root, top));
+  if (oneTop && root.name === top) found.push(await tryIn(root, top));
   return found.sort((a, b) => b.have.size - a.have.size)[0];
 }
 
@@ -161,9 +170,13 @@ export function folderSink(root, { merge = new Set(), inside = null } = {}) {
 
   /** A free name in a folder; in one this transfer made, without asking the disk. */
   const free = async (dir, name) => {
-    if (dir.merge) return mergeName(dir.handle, name);
-    if (!dir.ours) return freeName(dir.handle, name);
     let out = name, n = 2;
+    if (dir.merge) {
+      // Names are compared as the disk does (macOS and Windows: A.txt is a.txt), the ones this transfer used first.
+      while (dir.names.has(out.toLowerCase()) || !(await mergeFree(dir.handle, out))) { out = numbered(name, n++); if (n > 10_000) throw new Error('no_free_name'); }
+      return out;
+    }
+    if (!dir.ours) return freeName(dir.handle, name);
     while (dir.names.has(out.toLowerCase())) out = numbered(name, n++);
     return out;
   };

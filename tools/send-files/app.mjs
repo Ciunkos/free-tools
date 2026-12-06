@@ -206,7 +206,7 @@ async function build(p) {
   if (gen !== p.gen || p.left || S.peers.get(p.session) !== p) return;
   p.relay = ice.relay;
   // The side that started over said which kind of link (so both make the same); else the rule, by failures in a row.
-  const relayOnly = FORCE_RELAY || (RELAY_FIRST && p.tries === 0) || Boolean(ice.relay && (p.nextRelayOnly ?? (p.noDirect || throughRelayOnly(p.fails, ice.relay))));
+  const relayOnly = FORCE_RELAY || (RELAY_FIRST && p.tries === 0) || Boolean(ice.relay && (p.noDirect || (p.nextRelayOnly ?? throughRelayOnly(p.fails, ice.relay))));
   p.nextRelayOnly = undefined;
   const link = new PeerLink({
     iceServers: ice.servers, relayOnly,
@@ -221,7 +221,7 @@ async function build(p) {
       p.path = l.path;
       if (state === 'connected') {
         p.fails = 0;
-        if (!p.upAt) { p.upAt = Date.now(); p.directTries = 0; }
+        if (!p.upAt) { p.upAt = Date.now(); p.directTries = 0; p.directAt = 0; }
         if (l.path === 'relay' && !p.relayTracked) { p.relayTracked = true; track('xfer_relay_used'); }
         // Off the relay mid-transfer: watched for a while, in case the direct path only half works (heal).
         if (was === 'relay' && l.path !== 'relay' && l.path !== 'unknown') { p.moved = { at: Date.now(), progress: progressOf(p), still: Date.now() }; track('xfer_direct_found', { path: l.path, tries: p.directTries }); }
@@ -241,8 +241,12 @@ function rebuild(p, tries, tell, relayOnly = throughRelayOnly(p.fails, p.relay))
   debug(p, `start over, try ${tries}${relayOnly ? ', relay only' : ''}`);
   p.tries = tries;
   p.upAt = 0;
+  p.directAt = 0;
   p.moved = null;
-  if (tell) { p.nextRelayOnly = relayOnly; sendSignal(p, { reset: tries, r: relayOnly }); }
+  // A new link starts with no known path: only a move of this link off the relay is watched (heal's stall guard).
+  p.path = 'unknown';
+  // Given up on direct paths with this device: the other side hears it too, so it stops asking for them.
+  if (tell) { p.nextRelayOnly = relayOnly; sendSignal(p, { reset: tries, r: relayOnly, ...(p.noDirect ? { nd: true } : {}) }); }
   p.link?.close();
   p.link = null;
   p.open = false;
@@ -262,7 +266,7 @@ function receiveSignal(p, sealed) {
     p.lastN = sealed.n;
     let data;
     try { data = JSON.parse(body); } catch { return; }
-    if (Number.isSafeInteger(data.reset)) { if (data.reset > p.tries) { p.nextRelayOnly = data.r === true; rebuild(p, data.reset, false); } return; }
+    if (Number.isSafeInteger(data.reset)) { if (data.reset > p.tries) { p.nextRelayOnly = data.r === true; if (data.nd === true) p.noDirect = true; rebuild(p, data.reset, false); } return; }
     // From an older try of the other side: stale. From a newer one: it started over without us hearing it, so do too.
     const g = Number.isSafeInteger(data.g) ? data.g : 0;
     if (g < p.tries) { debug(p, 'dropped a message of try ' + g); return; }
@@ -292,9 +296,10 @@ function heal() {
 }
 setInterval(heal, 2000);
 
-/** Bytes moved to or from `p` so far: what a stalled link does not change. */
-const progressOf = (p) => [...p.outs.values()].reduce((n, o) => n + (o.box.acked || 0), 0) + (p.active?.written || 0);
-const movingWith = (p) => [...p.outs.values()].some((o) => o.box.state === 'sending') || (p.active?.state === 'receiving' && !p.active.paused);
+/** Bytes `p` has acknowledged so far: what a stalled link does not change. The sending side judges (its state is
+    'paused' while either side pauses); it tells the other when it starts over. */
+const progressOf = (p) => [...p.outs.values()].reduce((n, o) => n + (o.box.acked || 0), 0);
+const movingWith = (p) => [...p.outs.values()].some((o) => o.box.state === 'sending');
 
 /** On an up link: the path in use (ICE may have moved), a relayed one looking for a direct path now and then (the
     offering side asks; both then allow every path), and one moved off the relay that carries nothing going back. */
@@ -530,8 +535,10 @@ const zipName = (man) => {
 async function accept(p, inc) {
   if (p.active?.state === 'receiving') { toast(U.waitCurrent); return; }
   const man = inc.manifest;
-  let sink, have = new Set();
+  let sink;
+  const have = new Set();
   inc.continued = null;
+  inc.earlier = null;
   try {
     if (inc.mode === 'folder') {
       const root = await pickFolder();
@@ -542,11 +549,14 @@ async function accept(p, inc) {
       const found = await earlierCopy(root, wanted).catch(() => null);
       inc.checking = false;
       if (found?.have.size) {
-        have = found.have;
-        inc.continued = { files: found.have.size, bytes: found.bytes, folder: found.inside ? root.name : [...found.merge][0] || root.name };
-        track('xfer_continue', { files: countBucket(found.have.size), all: found.have.size === wanted.length });
+        const folder = found.inside ? root.name : [...found.merge][0] || root.name;
+        inc.earlier = { root, found, folder, all: found.have.size === wanted.length };
+        // After "Try again" it is this very copy: go on. Else the folder may be an older copy of other contents: ask.
+        if (!inc.tried) { render(); return; }
+        continueCopy(p, inc, true);
+        return;
       }
-      sink = folderSink(root, found?.have.size ? found : {});
+      sink = folderSink(root);
     }
     else if (inc.mode === 'zip') sink = await zipSink(zipName(man), can.pickFile() ? await pickZipFile(zipName(man)) : null);
     else sink = memorySink();
@@ -556,6 +566,23 @@ async function accept(p, inc) {
     if (e?.name !== 'AbortError') { toast(String(e?.message || e)); reportError(e, { tool: 'send-files', where: 'pick_target', mode: inc.mode }); }
     return;
   }
+  start(p, inc, sink, have);
+}
+
+/** The folder picked holds an earlier copy: `yes` goes on with it (what is there whole is not sent), else a new copy. */
+function continueCopy(p, inc, yes) {
+  const e = inc.earlier;
+  inc.earlier = null;
+  if (!e) return;
+  if (p.active?.state === 'receiving') { toast(U.waitCurrent); return; }
+  track('xfer_continue', { files: countBucket(e.found.have.size), all: e.all, chosen: yes });
+  if (!yes) { start(p, inc, folderSink(e.root), new Set()); return; }
+  inc.continued = { files: e.found.have.size, bytes: e.found.bytes, folder: e.folder };
+  start(p, inc, folderSink(e.root, e.found), e.found.have);
+}
+
+function start(p, inc, sink, have) {
+  const man = inc.manifest;
   inc.samples = [];
   inc.startedAt = Date.now();
   inc.inbox = new Inbox(man, sink, {
@@ -926,6 +953,14 @@ function incomingCard(p, inc) {
     card.append(modes(man, inc));
     const planned = man.entries.filter((e) => !inc.skip.has(e.id)).reduce((n, e) => n + e.size, 0);
     if ((inc.mode === 'files' || (inc.mode === 'zip' && !can.pickFile())) && planned > MEMORY_WARN) card.append(h('p', { class: 'sf-note', text: U.memoryNote }));
+    if (inc.earlier) {
+      const e = inc.earlier;
+      card.append(h('p', { class: 'sf-note', text: say(e.all ? U.earlierAll : U.earlierSome, { folder: e.folder, files: count(U.files, e.found.have.size), size: size(e.found.bytes) }) }));
+      if (!isGone(p)) card.append(h('div', { class: 'sf-row sf-decide' },
+        btn(e.all ? U.keepThem : U.continueCopy, GLYPH.check, () => continueCopy(p, inc, true), 'drop-btn drop-btn-sm sf-accept sf-continue'),
+        btn(U.newCopy, null, () => continueCopy(p, inc, false), 'btn sf-btn-quiet')));
+      return card;
+    }
     const go = btn(inc.checking ? U.checking : U.accept, GLYPH.check, () => accept(p, inc), 'drop-btn drop-btn-sm sf-accept');
     go.disabled = !p.open || inc.checking || inc.skip.size === man.entries.length;
     if (inc.tried && inc.mode === 'folder') card.append(h('p', { class: 'sf-note', text: U.continueHint }));

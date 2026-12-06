@@ -226,6 +226,41 @@ test('a full disk stops it with the reason; the sender hears why; "Try again" in
   await close();
 });
 
+test('a folder with an earlier, stopped copy: the page asks, then only the rest is sent; or a new copy', async ({ browser }) => {
+  const f = fixture();
+  const { pa, pb, b, errors, close } = await pair(browser);
+  await b.addInitScript(() => { window.showDirectoryPicker = async () => navigator.storage.getDirectory(); });
+  await pa.goto(URL);
+  await pa.locator('#sf-folder').setInputFiles(f.dir);
+  await pb.goto(await linkOf(pa));
+  // What a copy that stopped (a closed tab, another day) left: two files whole.
+  await pb.evaluate(async () => {
+    const root = await navigator.storage.getDirectory();
+    for (const n of await Array.fromAsync(root.keys())) await root.removeEntry(n, { recursive: true });
+    const project = await root.getDirectoryHandle('project', { create: true });
+    const put = async (dir, name, text) => { const w = await (await dir.getFileHandle(name, { create: true })).createWritable(); await w.write(text); await w.close(); };
+    await put(project, 'README.md', '# Hello\n');
+    await put(await project.getDirectoryHandle('src', { create: true }), 'app.js', 'console.log(1)\n');
+  });
+  const card = pb.locator('.sf-incoming');
+  await card.locator('.sf-modes button', { hasText: 'Into a folder' }).click({ timeout: 20000 });
+  await card.locator('.sf-accept').click();
+  await expect(card).toContainText('“project” already holds 2 files');
+  await expect(card.getByRole('button', { name: 'Save a new copy' })).toBeVisible();
+  await card.getByRole('button', { name: 'Continue the copy' }).click();
+  await expect(card.locator('.sf-done-h')).toContainText('Saved into project', { timeout: 20000 });
+  await expect(card).toContainText(/Continued in “project”: 2 files \(.+\) were already there/);
+  const tree = await pb.evaluate(async () => {
+    const out = [];
+    const walk = async (d, at) => { for await (const [n, h] of d.entries()) { if (n.endsWith('.crswap')) continue; if (h.kind === 'directory') await walk(h, at + n + '/'); else out.push(at + n + '=' + (await h.getFile()).size); } };
+    await walk(await navigator.storage.getDirectory(), '');
+    return out.sort();
+  });
+  expect(tree).toEqual(['project/README.md=8', 'project/src/app.js=15', 'project/src/deep/data.bin=' + f.big.length, 'project/src/deep/empty.txt=0']);
+  expect(errors).toEqual([]);
+  await close();
+});
+
 test('when the sending page is closed, the receiving page says so within seconds and no longer offers to accept', async ({ browser }) => {
   const f = fixture();
   const { a, pa, pb, close } = await pair(browser);

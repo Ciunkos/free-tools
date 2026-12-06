@@ -15,7 +15,7 @@ function disk(rules = {}) {
     async getFileHandle(name, o = {}) { return this.get(name, o, () => new FileH(name), FileH); }
     get(name, { create = false }, make, Kind) {
       if (rules.refuse?.(name)) throw new TypeError('Name is not allowed.');
-      const kid = this.kids.get(name);
+      const kid = this.kids.get(name) ?? (rules.caseless ? [...this.kids].find(([k]) => k.toLowerCase() === name.toLowerCase())?.[1] : undefined);
       if (!create) calls.lookups += 1;
       if (kid) { if (!(kid instanceof Kind)) throw new DOMException('type mismatch', 'TypeMismatchError'); return kid; }
       if (!create) throw new DOMException('not found', 'NotFoundError');
@@ -31,13 +31,13 @@ function disk(rules = {}) {
   class FileH {
     constructor(name) { this.name = name; this.text = null; }
     get kind() { return 'file'; }
-    async getFile() { return { size: Buffer.byteLength(this.text ?? '') }; }
+    async getFile() { return { size: Buffer.byteLength(this.text ?? ''), lastModified: this.at || 0 }; }
     async createWritable() {
       if (rules.deny?.(this.name)) throw new DOMException('An operation that depends on state cached in an interface object was made but the state had changed since it was read from disk.', 'SecurityError');
       const parts = [];
       return {
         write: async (blob) => { used += blob.size; if (rules.quota !== undefined && used > rules.quota) throw new DOMException('full', 'QuotaExceededError'); parts.push(Buffer.from(await blob.arrayBuffer())); },
-        close: async () => { const b = rules.block?.(this.name); if (b) throw new DOMException('Blocked by the browser.', b === true ? 'AbortError' : b); this.text = Buffer.concat(parts).toString(); },
+        close: async () => { const b = rules.block?.(this.name); if (b) throw new DOMException('Blocked by the browser.', b === true ? 'AbortError' : b); this.text = Buffer.concat(parts).toString(); this.at = Date.now(); },
         abort: async () => {}
       };
     }
@@ -151,6 +151,38 @@ test('the picked folder may be the stopped copy itself', async () => {
   const r = await save(folderSink(w, found), files.slice(2));
   assert.deepEqual(root.tree(), [['w/a.txt', 'A'], ['w/s/b.txt', 'B'], ['w/s/c.txt', 'C']]);
   assert.equal(r.name, 'w');
+});
+
+test('a file changed since the stopped copy is sent again, even at the same size', async () => {
+  const { root } = disk();
+  const files = [['w/a.txt', 'v1'], ['w/b.txt', 'B']];
+  await stoppedAfter(root, files, 2);
+  const later = Date.now() + 60_000;
+  const found = await earlierCopy(root, [{ id: 0, path: 'w/a.txt', size: 2, mtime: later }, { id: 1, path: 'w/b.txt', size: 1, mtime: Date.now() - 60_000 }]);
+  assert.deepEqual([...found.have], [1]);
+});
+
+test('names that are one on the disk (A.txt, a.txt) never share a file in a continued copy', async () => {
+  const { root } = disk({ caseless: true });
+  await stoppedAfter(root, [['w/x.txt', 'X']], 1);
+  const files = [['w/x.txt', 'X'], ['w/A.txt', 'upper'], ['w/a.txt', 'lower']];
+  const found = await earlierCopy(root, entriesOf(files));
+  // Two files open at once, the first still empty while the second is named: the order the sink sees them.
+  const sink = folderSink(root, found);
+  const one = await sink.open({ path: 'w/A.txt', size: 5 });
+  const two = await sink.open({ path: 'w/a.txt', size: 5 });
+  await one.write(new TextEncoder().encode('upper')); await two.write(new TextEncoder().encode('lower'));
+  await one.close(); await two.close();
+  await sink.finish();
+  assert.deepEqual(root.tree(), [['w/a (2).txt', 'lower'], ['w/A.txt', 'upper'], ['w/x.txt', 'X']]);
+});
+
+test('the picked folder counts as the copy itself only when all that is sent is in that one folder', async () => {
+  const { root } = disk();
+  await stoppedAfter(root, [['w/a.txt', 'A']], 1);
+  const w = await root.getDirectoryHandle('w');
+  const found = await earlierCopy(w, entriesOf([['w/a.txt', 'A'], ['loose.txt', 'L']]));
+  assert.equal(found.inside, null);
 });
 
 test('loose files continue too', async () => {
