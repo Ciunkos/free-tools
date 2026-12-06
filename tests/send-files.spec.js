@@ -247,7 +247,7 @@ test('a folder with an earlier, stopped copy: the page asks, then only the rest 
   const card = pb.locator('.sf-incoming');
   await card.locator('.sf-modes button', { hasText: 'Into a folder' }).click({ timeout: 20000 });
   await card.locator('.sf-accept').click();
-  await expect(card).toContainText('“project” already holds 2 files');
+  await expect(card).toContainText('“project” already holds some of these, 2 files');
   await expect(card.getByRole('button', { name: 'Save a new copy' })).toBeVisible();
   await card.getByRole('button', { name: 'Continue the copy' }).click();
   await expect(card.locator('.sf-done-h')).toContainText('Saved into project', { timeout: 20000 });
@@ -259,6 +259,26 @@ test('a folder with an earlier, stopped copy: the page asks, then only the rest 
     return out.sort();
   });
   expect(tree).toEqual(['project/README.md=8', 'project/src/app.js=15', 'project/src/deep/data.bin=' + f.big.length, 'project/src/deep/empty.txt=0']);
+  expect(errors).toEqual([]);
+  await close();
+});
+
+test('keyboard: focus stays in the card as it changes, from Accept to what the done card offers', async ({ browser }) => {
+  const f = fixture();
+  const { pa, pb, errors, close } = await pair(browser);
+  await pa.goto(URL);
+  await pa.locator('#sf-folder').setInputFiles(f.dir);
+  await pb.goto(await linkOf(pa));
+  const card = pb.locator('.sf-incoming');
+  await card.locator('.sf-modes button', { hasText: 'One .zip' }).click({ timeout: 20000 });
+  const download = pb.waitForEvent('download', { timeout: 30000 });
+  await card.locator('.sf-accept').focus();
+  await pb.keyboard.press('Enter');
+  await download;
+  await expect(card.locator('.sf-done-h')).toBeVisible();
+  // Never dropped to the page: on the card's first control (here: Download again), or its title.
+  await expect.poll(() => pb.evaluate(() => Boolean(document.activeElement?.closest('.sf-incoming')))).toBe(true);
+  await expect(pb.locator('body')).not.toBeFocused();
   expect(errors).toEqual([]);
   await close();
 });

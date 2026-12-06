@@ -710,7 +710,27 @@ function pathBadge(p) {
   return b;
 }
 
+/* Cards are drawn anew on every change; a keyboard (or screen reader) user stays where they were: the same control
+   again, or (it is gone: Accept became Pause) the first one of the same card, or its title. */
+const FOCUSABLE = 'button:not([disabled]), a[href], input:not([disabled]), summary, [tabindex="0"]';
 function render() {
+  const a = document.activeElement;
+  const card = a && a !== document.body ? a.closest('[data-key]') : null;
+  if (!card || !els.sf.contains(card)) { draw(); return; }
+  const same = [...card.querySelectorAll(FOCUSABLE)].filter((x) => x.className === a.className);
+  const at = same.indexOf(a), cls = a.className, key = card.dataset.key;
+  draw();
+  if (document.contains(a) && document.activeElement === a) return;
+  const now = els.sf.querySelector(`[data-key="${CSS.escape(key)}"]`);
+  if (!now) return;
+  const list = [...now.querySelectorAll(FOCUSABLE)];
+  const target = list.filter((x) => x.className === cls)[at] || list[0] || now.querySelector('.sf-title');
+  if (!target) return;
+  if (!target.matches(FOCUSABLE)) target.tabIndex = -1;
+  target.focus({ preventScroll: true });
+}
+
+function draw() {
   if (els.sf.dataset.state === 'home') return;
   const [text, tone, retry] = statusText();
   els.status.textContent = text;
@@ -836,7 +856,7 @@ function renderOut() {
   const cards = [];
   if (S.offer) {
     const man = S.offer.manifest;
-    const card = h('article', { class: 'sf-card sf-offer' });
+    const card = h('article', { class: 'sf-card sf-offer', 'data-key': 'out-' + man.id });
     const started = [...S.peers.values()].some((p) => { const o = p.outs.get(man.id); return o && o.box.state !== 'offered'; });
     const tiles = grid(man.entries, S.offer.thumbs, started ? 6 : 8);
     tiles.classList.toggle('is-compact', started);
@@ -938,7 +958,7 @@ function listComing(p) {
 
 function incomingCard(p, inc) {
   const man = inc.manifest;
-  const card = h('article', { class: 'sf-card sf-incoming' });
+  const card = h('article', { class: 'sf-card sf-incoming', 'data-key': 'in-' + man.id });
   const kicker = h('p', { class: 'sf-kicker' });
   kicker.insertAdjacentHTML('afterbegin', GLYPH[p.kind] || GLYPH.computer);
   kicker.append(h('span', { text: say(inc.inbox ? U.fromDevice : U.offerFrom, { device: who(p) || '…' }) }));
