@@ -58,6 +58,10 @@ body.dragging .drop::after { opacity: 1; transform: translate(-50%, -50%) scale(
 .sf-badge { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 999px; font-size: .78rem; font-weight: 650; background: #e8f6ec; color: #166534 }
 .sf-badge-direct { background: #e8effd; color: #1e40af } .sf-badge-relay { background: #fdf1e4; color: #9a3412 }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .sf-badge { background: #12301c; color: #86efac } :root:not([data-theme="light"]) .sf-badge-direct { background: #172340; color: #9fb8ff } :root:not([data-theme="light"]) .sf-badge-relay { background: #3a2412; color: #fdba74 } }
+/* An out-of-date page (the other device has a newer build): said once, above the cards, with a Reload button. */
+.sf-stale { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 14px; border-radius: 12px; background: #fdf1e4; color: #7c2d12; margin: 0 0 12px }
+.sf-stale[hidden] { display: none }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .sf-stale { background: #3a2412; color: #fed7aa } }
 .sf-stack { display: flex; flex-direction: column; gap: 14px }
 .sf-stack:empty { display: none }
 

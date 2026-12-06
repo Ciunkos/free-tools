@@ -18,6 +18,8 @@ const U = strings();
 const lang = U.lang === 'pl' ? 'pl' : 'en';
 const RELAY_MAX = 5e9;
 const MEMORY_WARN = 1.5e9;
+/** This page's build (the ?v= it was loaded with): two pages of different builds may not know each other's messages. */
+const BUILD = (() => { try { return new URL(import.meta.url).searchParams.get('v') || ''; } catch { return ''; } })();
 /** A file moved, deleted or changed after it was picked: the person's doing, said on the card; not reported as a bug. */
 const EXPECTED_READ = new Set(['NotFoundError', 'NotReadableError']);
 /** From this size one file is saved to a picked file by default rather than downloaded. */
@@ -391,7 +393,7 @@ function attach(p, channel) {
   const opened = () => {
     if (!current()) return;
     p.open = true;
-    p.w.json({ t: 'hello', v: VERSION, device: ME.label, name: myName(), kind: ME.kind, ...(S.role === 'host' ? { mode: S.hostMode } : {}) });
+    p.w.json({ t: 'hello', v: VERSION, build: BUILD, device: ME.label, name: myName(), kind: ME.kind, ...(S.role === 'host' ? { mode: S.hostMode } : {}) });
     // After a reconnection: what was on offer or under way is announced again; the receiver resumes from where it was.
     for (const o of p.outs.values()) if (['offered', 'sending', 'paused'].includes(o.box.state)) o.box.announce(p.w);
     offerTo(p);
@@ -413,7 +415,7 @@ function onMessage(p, data) {
   const out = 'id' in m ? p.outs.get(m.id) : null;
   const inc = 'id' in m ? p.ins.get(m.id) : null;
   switch (m.t) {
-    case 'hello': p.device = m.device || p.device; p.name = m.name?.trim() || p.name; p.kind = m.kind; p.mode = m.mode; break;
+    case 'hello': p.device = m.device || p.device; p.name = m.name?.trim() || p.name; p.kind = m.kind; p.mode = m.mode; if (m.build && BUILD && m.build !== BUILD) checkStale(); break;
     case 'summary': if (!inc) p.coming = m; break;
     case 'manifest': {
       const whole = p.collector.add(m);
@@ -723,6 +725,21 @@ function pathBadge(p) {
   return b;
 }
 
+/** The other page has another build: the one that is not the live build says so, once, and offers to reload. */
+let staleChecked = false;
+async function checkStale() {
+  if (staleChecked) return;
+  staleChecked = true;
+  try {
+    const live = (await (await fetch('/free-tools/health', { cache: 'no-store' })).json())?.version;
+    if (typeof live !== 'string' || !live || live === BUILD) return;
+    S.stale = true;
+    track('page_stale');
+    render();
+  } catch { /* offline, or the check failed: nothing to say */ }
+}
+$('#sf-stale-go')?.addEventListener('click', () => location.reload());
+
 /** Said to a screen reader once, at the moments that matter (an offer, saved, sent, stopped): the cards themselves are
     not a live region, or every progress tick would be read out. */
 function announce(text) {
@@ -769,6 +786,10 @@ function draw() {
   }
   els.status.dataset.tone = tone;
   els.status.hidden = !text;
+  // Out of date: reload now, or (a transfer is going) when it is done.
+  const stale = $('#sf-stale');
+  if (stale) stale.hidden = !S.stale;
+  if (stale && S.stale) { $('#sf-stale-t').textContent = busy() ? U.staleBusy : U.stale; $('#sf-stale-go').textContent = U.reload; $('#sf-stale-go').hidden = busy(); }
   // Once someone is connected, the link and QR code fold away behind "Add another device" (the host can send to more).
   const someone = live.some((p) => p.open);
   if (S.role === 'host') {

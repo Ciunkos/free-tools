@@ -357,6 +357,30 @@ test('a file deleted after it was picked is left out and named on both sides; th
   await close();
 });
 
+test('a page of an older build, talking to a newer one, says it is out of date and offers to reload; the newer says nothing', async ({ browser }) => {
+  const f = fixture();
+  const { a, pa, pb, errors, close } = await pair(browser);
+  // Page A as loaded before a deploy: its script carries another build than the one live now. A page served by the test
+  // (route.fulfill) is no longer "local" to Chrome, which then blocks its sockets to 127.0.0.1 unless allowed.
+  await a.grantPermissions(['local-network-access']).catch(() => {});
+  await a.route('**/free-tools/send-files', async (route) => {
+    const res = await route.fetch();
+    const headers = { ...res.headers() };
+    delete headers['content-length'];
+    route.fulfill({ status: res.status(), headers, body: (await res.text()).replace(/(send-files\/app\.mjs\?v=)[^"]+/, '$1old-build') });
+  });
+  await pa.goto(URL);
+  await pa.locator('#sf-files').setInputFiles(join(f.dir, 'README.md'));
+  await pb.goto(await linkOf(pa));
+  await expect(pb.locator('.sf-incoming')).toBeVisible({ timeout: 20000 });
+  await expect(pa.locator('#sf-stale')).toBeVisible({ timeout: 10000 });
+  await expect(pa.locator('#sf-stale')).toContainText('This page is out of date');
+  await expect(pa.locator('#sf-stale-go')).toHaveText('Reload');
+  await expect(pb.locator('#sf-stale')).toBeHidden();
+  expect(errors).toEqual([]);
+  await close();
+});
+
 test('when the sending page is closed, the receiving page says so within seconds and no longer offers to accept', async ({ browser }) => {
   const f = fixture();
   const { a, pa, pb, close } = await pair(browser);
