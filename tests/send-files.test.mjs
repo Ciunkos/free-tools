@@ -267,3 +267,13 @@ test('relay servers from the room are checked before a connection uses them', ()
   assert.equal(RelayServers.safeParse({ ...ok, iceServers: [] }).success, false);
   assert.equal(RelayServers.safeParse({ ok: false, reason: 'alone' }).success, false);
 });
+
+test('nearby pages are shown as devices: two tabs of one browser are one device, invited through both', async () => {
+  const { byDevice } = await import('../tools/send-files/nearby.mjs');
+  const fox = { name: 'Green Bison', device: 'Mac · Chrome', kind: 'computer' };
+  const list = [{ id: 'a', ...fox }, { id: 'b', name: 'Mint Gecko', device: 'iPhone · Safari', kind: 'phone' }, { id: 'c', ...fox }];
+  const d = byDevice(list);
+  assert.deepEqual(d.map((x) => [x.name, x.ids]), [['Green Bison', ['c', 'a']], ['Mint Gecko', ['b']]]);
+  assert.equal(d[0].id, 'c', 'the newest tab stands for the device');
+  assert.equal(byDevice([{ id: 'x', ...fox, device: 'Mac · Safari' }, { id: 'y', ...fox }]).length, 2, 'another browser is another device');
+});

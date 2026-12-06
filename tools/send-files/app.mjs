@@ -12,7 +12,7 @@ import { fromInput, fromDrop, fromPaste, withoutClutter, titleOf, thumbnails } f
 import { can, pickFolder, folderSink, earlierCopy, pickZipFile, zipSink, memorySink, downloadAll } from './save.mjs';
 import { packCode, unpackCode } from './codes.mjs';
 import { fileIcon, folderIcon, GLYPH } from './icons.mjs';
-import { nearbyLine } from './nearby.mjs';
+import { nearbyLine, byDevice } from './nearby.mjs';
 
 const U = strings();
 const lang = U.lang === 'pl' ? 'pl' : 'en';
@@ -659,9 +659,9 @@ function statusText() {
   if (!live.length) {
     if (S.lineState === 'reconnecting') return [U.reconnecting, ''];
     // Sent to someone nearby: it is their move, by name.
-    const asked = NEAR.peers.filter((x) => NEAR.asked.get(x.id) === 'waiting');
+    const asked = NEAR.peers.filter((x) => NEAR.asked.get(x.k) === 'waiting');
     if (asked.length === 1) return [say(U.waitingFor, { name: asked[0].name }), ''];
-    const no = NEAR.peers.filter((x) => NEAR.asked.get(x.id) === 'declined');
+    const no = NEAR.peers.filter((x) => NEAR.asked.get(x.k) === 'declined');
     if (no.length === 1 && !asked.length) return [say(U.saidNotNow, { name: no[0].name }), 'warn'];
     return [S.hostMode === 'receive' ? U.waitingReceive : U.waiting, ''];
   }
@@ -1296,7 +1296,7 @@ function madeUpName() {
   return U.nameAdj[a % U.nameAdj.length] + ' ' + U.nameNoun[n % U.nameNoun.length];
 }
 const myName = () => (store.get('sf-name') || '').trim().slice(0, 40) || madeUpName();
-const NEAR = { id: randomId(16), seen: new Set(), line: null, state: 'idle', peers: [], asked: new Map(), target: null, invite: null, timer: 0 };
+const NEAR = { id: randomId(16), seen: new Set(), line: null, state: 'idle', peers: [], asked: new Map(), sentTo: new Map(), target: null, invite: null, timer: 0 };
 
 function startNearby() {
   if (!('WebSocket' in window)) return;
@@ -1307,9 +1307,10 @@ function startNearby() {
     me: () => ({ id: NEAR.id, name: myName(), device: ME.label, kind: ME.kind, visible: N.visible.checked }),
     on: {
       peers: (list) => {
-        NEAR.peers = list;
+        // Devices, not pages: two tabs of one browser are one bubble (nearby.mjs#byDevice).
+        NEAR.peers = byDevice(list);
         if (NEAR.invite && !list.some((p) => p.id === NEAR.invite.from.id)) hideInvite();
-        if (NEAR.target && !S.role && !list.some((p) => p.id === NEAR.target.id)) { NEAR.target = null; hidePick(); }
+        if (NEAR.target && !S.role) { NEAR.target = NEAR.peers.find((d) => d.k === NEAR.target.k) || null; if (!NEAR.target) hidePick(); }
         renderNearby();
       },
       state: (state) => { NEAR.state = state; renderNearby(); },
@@ -1334,9 +1335,9 @@ function renderNearby() {
   N.sub.textContent = !NEAR.peers.length ? '' : home ? U.nearbyTap : asking ? U.nearbyAsked : U.nearbyTapSession;
   N.me.hidden = !home;
   N.list.replaceChildren(...NEAR.peers.map((peer) => {
-    const asked = NEAR.asked.get(peer.id) || (NEAR.target?.id === peer.id && !S.role ? 'chosen' : undefined);
-    const fresh = !NEAR.seen.has(peer.id);
-    NEAR.seen.add(peer.id);
+    const asked = NEAR.asked.get(peer.k) || (NEAR.target?.k === peer.k && !S.role ? 'chosen' : undefined);
+    const fresh = !NEAR.seen.has(peer.k);
+    NEAR.seen.add(peer.k);
     const b = h('button', { type: 'button', class: 'sf-near-dev' + (fresh ? ' is-new' : ''), 'data-state': asked || null, onclick: () => tapNearby(peer) });
     b.insertAdjacentHTML('afterbegin', `<span class="sf-near-icon">${GLYPH[peer.kind] || GLYPH.computer}</span>`);
     b.append(h('span', { class: 'sf-near-n', text: peer.name }), h('span', { class: 'sf-near-d', text: asked === 'waiting' ? U.invited + '…' : peer.device }));
@@ -1372,9 +1373,13 @@ for (const id of ['sf-files', 'sf-folder']) $('#' + id).addEventListener('cancel
 function invite(peer) {
   const m = S.offer.manifest;
   S.viaNearby = true;
-  const sent = NEAR.line?.to(peer.id, { t: 'invite', key: S.key, title: String(m.name).slice(0, 120), files: m.entries.length, size: m.total });
-  if (!sent) { toast(U.nearbyOff); return; }
-  NEAR.asked.set(peer.id, 'waiting');
+  // Every open tab of that device gets it (the person may be looking at any of them); the first answer counts.
+  const data = { t: 'invite', key: S.key, title: String(m.name).slice(0, 120), files: m.entries.length, size: m.total };
+  const to = peer.ids || [peer.id];
+  const sent = to.filter((id) => NEAR.line?.to(id, data));
+  if (!sent.length) { toast(U.nearbyOff); return; }
+  NEAR.asked.set(peer.k, 'waiting');
+  NEAR.sentTo.set(peer.k, sent);
   track('xfer_nearby_invite');
   renderNearby();
   render();
@@ -1393,8 +1398,11 @@ function onNearby(from, data) {
     NEAR.timer = setTimeout(hideInvite, 120_000);
     $('#sf-invite-yes').focus({ preventScroll: true });
   } else if (data.t === 'reply') {
-    if (!NEAR.asked.has(from.id)) return;
-    NEAR.asked.set(from.id, data.ok ? 'accepted' : 'declined');
+    const k = [...NEAR.sentTo].find(([, ids]) => ids.includes(from.id))?.[0];
+    if (k === undefined || NEAR.asked.get(k) !== 'waiting') return;
+    NEAR.asked.set(k, data.ok ? 'accepted' : 'declined');
+    // Answered in one tab: the invitation leaves the others.
+    for (const id of NEAR.sentTo.get(k)) if (id !== from.id) NEAR.line?.to(id, { t: 'withdraw' });
     if (!data.ok && S.role !== 'host') toast(say(U.inviteDeclined, { name: from.name }));
     renderNearby();
     render();

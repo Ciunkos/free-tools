@@ -25,6 +25,22 @@ const Message = z.discriminatedUnion('t', [
 ]);
 
 /**
+ * The pages nearby as devices: two tabs of one browser have the same made-up name and device, and are one device to a
+ * person (as AirDrop shows a Mac once). Each keeps its pages' ids, newest first (an invitation goes to all of them);
+ * `k` names the device across lists.
+ */
+export function byDevice(list) {
+  // In the order devices came (a second tab does not move a bubble); a newer tab stands for its device.
+  const out = new Map();
+  for (const p of list) {
+    const k = [p.name, p.device, p.kind].join('|');
+    const d = out.get(k);
+    if (d) { d.ids.unshift(p.id); d.id = p.id; } else out.set(k, { ...p, k, ids: [p.id] });
+  }
+  return [...out.values()];
+}
+
+/**
  * @param {{ me: () => { id: string, name: string, device: string, kind: string, visible: boolean },
  *           on: { peers: (list: object[]) => void, state: (s: 'open'|'reconnecting'|'crowded'|'off') => void,
  *                 message: (from: object, data: object) => void } }} o

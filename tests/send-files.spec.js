@@ -514,6 +514,30 @@ test('Nearby: two pages on one network see each other, an invitation is accepted
   await close();
 });
 
+test('Nearby: two tabs of one browser are one device; both get the invitation, and it leaves the other once answered', async ({ browser }) => {
+  const f = fixture();
+  const A = 'Alpha ' + Date.now() % 1e5, B = 'Beta ' + Date.now() % 1e5;
+  const { pa, pb, b, errors, close } = await named(browser, A, B);
+  const pb2 = await b.newPage();
+  await pa.goto(URL);
+  await pb.goto(URL);
+  await pb2.goto(URL);
+  await expect(pa.locator('.sf-near-dev', { hasText: B })).toHaveCount(1);
+  await expect(pa.locator('.sf-near-dev', { hasText: B })).toBeVisible({ timeout: 15000 });
+  await pa.waitForTimeout(1000); // both tabs of B have said hello by now
+  await expect(pa.locator('.sf-near-dev', { hasText: B })).toHaveCount(1);
+  await pa.locator('#sf-files').setInputFiles(join(f.dir, 'README.md'));
+  await pa.locator('#sf-connect .sf-near-dev', { hasText: B }).click();
+  await expect(pb.locator('#sf-invite')).toBeVisible({ timeout: 10000 });
+  await expect(pb2.locator('#sf-invite')).toBeVisible({ timeout: 10000 });
+  await pb2.locator('#sf-invite-yes').click();
+  await expect(pb.locator('#sf-invite')).toBeHidden({ timeout: 10000 });
+  await expect(pa.locator('.sf-near-dev', { hasText: B })).toHaveAttribute('data-state', 'accepted');
+  await expect(pb2.locator('.sf-incoming .sf-title')).toHaveText('README.md', { timeout: 20000 });
+  expect(errors).toEqual([]);
+  await close();
+});
+
 test('Nearby: tapping a device first asks for files or a folder; a folder goes; "Not now" reaches the sender; hidden pages are not listed', async ({ browser }) => {
   const f = fixture();
   const A = 'Gamma ' + Date.now() % 1e5, B = 'Delta ' + Date.now() % 1e5;
