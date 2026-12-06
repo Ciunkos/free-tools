@@ -299,7 +299,8 @@ function surface(lang, T, U, paths) {
       <p class="sf-status" id="sf-status" role="status" aria-live="polite"></p>
       <ul class="sf-peers" id="sf-peers" aria-label="${esc(U.peers)}"></ul>
       <div class="sf-stack" id="sf-out"></div>
-      <div class="sf-stack" id="sf-in" aria-live="polite"></div>
+      <div class="sf-stack" id="sf-in"></div>
+      <p class="sr" id="sf-say" role="status" aria-live="polite" aria-atomic="true"></p>
       <div class="sf-card sf-pickbar" id="sf-pickbar" hidden>
         <p class="sf-h" id="sf-pickbar-h">${esc(U.chooseToSend)}</p>
         <div class="sf-actions">

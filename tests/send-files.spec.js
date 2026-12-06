@@ -313,6 +313,26 @@ test('one big file is saved to a file picked, written as it arrives, not held in
   await close();
 });
 
+test('screen readers hear the offer and the result once, never every progress tick', async ({ browser }) => {
+  const f = fixture();
+  const { pa, pb, errors, close } = await pair(browser);
+  await pa.goto(URL);
+  await pa.locator('#sf-folder').setInputFiles(f.dir);
+  await pb.goto(await linkOf(pa));
+  await expect(pb.locator('#sf-say')).toContainText(/wants to send you\. project\. 4 files/, { timeout: 20000 });
+  const card = pb.locator('.sf-incoming');
+  await card.locator('.sf-modes button', { hasText: 'One .zip' }).click();
+  const download = pb.waitForEvent('download', { timeout: 30000 });
+  await card.locator('.sf-accept').click();
+  await download;
+  await expect(pb.locator('#sf-say')).toHaveText(/^Saved /);
+  await expect(pa.locator('#sf-say')).toHaveText(/^Sent to /);
+  // No live region holds a progress line or a card (each tick would be read out).
+  expect(await pb.evaluate(() => document.querySelectorAll('[aria-live] .sf-card, [aria-live] .sf-prog-text').length)).toBe(0);
+  expect(errors).toEqual([]);
+  await close();
+});
+
 test('when the sending page is closed, the receiving page says so within seconds and no longer offers to accept', async ({ browser }) => {
   const f = fixture();
   const { a, pa, pb, close } = await pair(browser);

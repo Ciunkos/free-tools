@@ -482,6 +482,7 @@ function setOffer(picked) {
 function offerTo(p) {
   if (!S.offer?.parts || !p.open || p.outs.has(S.offer.manifest.id)) return;
   const box = new Outbox(S.offer, { onProgress: schedule, onState: (state, o) => {
+    if (state === 'saved') announce(say(U.sentTo, { device: who(p) || U.otherDevice }));
     if (state === 'failed') { track('xfer_failed', { side: 'sender', why: 'read', error: o.error?.cause?.name || 'Error' }); reportError(o.error?.cause || o.error, { tool: 'send-files', where: 'read', ext: o.error?.path ? extOf(o.error.path) : '' }); }
     render();
   } });
@@ -521,6 +522,7 @@ function incoming(p, man) {
   const files = man.entries.length;
   // One big file is written to disk as it arrives where a browser can (a download is held in memory until the end).
   const mode = files === 1 ? (can.pickFile() && !touch && man.total >= SAVE_TO_AT ? 'save' : 'files') : can.folder() && !touch ? 'folder' : touch && files <= 50 ? 'files' : 'zip';
+  announce([say(U.offerFrom, { device: who(p) || U.otherDevice }), man.name, summary(man)].join('. '));
   p.ins.set(man.id, { manifest: man, thumbs: p.early?.get(man.id) || new Map(), inbox: null, skip: new Set(), mode, samples: [] });
   p.early?.delete(man.id);
   p.badList = false;
@@ -595,6 +597,8 @@ function start(p, inc, sink, have) {
     onProgress: schedule,
     onState: (state) => {
       if (state === 'saved') {
+        const r = inc.inbox.result || {};
+        announce(r.kind === 'folder' ? say(U.savedFolder, { name: r.name }) : r.kind === 'zip' || r.kind === 'file' ? say(U.savedZip, { name: r.name }) : U.savedAll);
         track('xfer_done', { side: 'receiver', kind: p.path, mode: inc.mode });
         const problems = inc.inbox.result?.problems || [];
         if (problems.length) track('xfer_problems', { mode: inc.mode, renamed: problems.filter((x) => x.as).length, skipped: problems.filter((x) => !x.as).length, errors: [...new Set(problems.map((x) => x.error))].join(','), exts: [...new Set(problems.map((x) => extOf(x.path)))].slice(0, 10).join(',') });
@@ -602,6 +606,7 @@ function start(p, inc, sink, have) {
       }
       if (state === 'failed') {
         const e = inc.inbox.error;
+        announce(say(U.failed, { why: U.why[whyOf(e)] || U.why.write_error }));
         track('xfer_failed', { side: 'receiver', why: whyOf(e), error: e?.name || 'Error', mode: inc.mode });
         // The file's kind, never its name: names are the person's.
         reportError(e, { tool: 'send-files', where: 'write', mode: inc.mode, why: whyOf(e), ext: e?.path ? extOf(e.path) : '', files: countBucket(man.entries.length) });
@@ -714,6 +719,15 @@ function pathBadge(p) {
   return b;
 }
 
+/** Said to a screen reader once, at the moments that matter (an offer, saved, sent, stopped): the cards themselves are
+    not a live region, or every progress tick would be read out. */
+function announce(text) {
+  const el = $('#sf-say');
+  if (!el || !text) return;
+  el.textContent = '';
+  setTimeout(() => { el.textContent = text; }, 60);
+}
+
 /* Cards are drawn anew on every change; a keyboard (or screen reader) user stays where they were: the same control
    again, or (it is gone: Accept became Pause) the first one of the same card, or its title. */
 const FOCUSABLE = 'button:not([disabled]), a[href], input:not([disabled]), summary, [tabindex="0"]';
@@ -737,14 +751,20 @@ function render() {
 function draw() {
   if (els.sf.dataset.state === 'home') return;
   const [text, tone, retry] = statusText();
-  els.status.textContent = text;
-  if (retry) els.status.append(' ', btn(U.tryAgain, null, tryAgain, 'btn btn-sm sf-retry'));
-  els.status.dataset.tone = tone;
-  els.status.hidden = !text;
   // One device connected: its name and path in one line, no list below it.
   const live = [...S.peers.values()].filter((p) => !p.left);
   const solo = live.length === 1 && live[0].open && tone === 'ok';
-  if (solo) { const b = pathBadge(live[0]); if (b) els.status.append(b); }
+  const badge = solo ? pathBadge(live[0]) : null;
+  // Rewritten only when it says something else: a live region given the same words again is read out again.
+  const wording = [text, retry ? 'retry' : '', badge?.textContent || ''].join('|');
+  if (els.status.dataset.said !== wording) {
+    els.status.dataset.said = wording;
+    els.status.textContent = text;
+    if (retry) els.status.append(' ', btn(U.tryAgain, null, tryAgain, 'btn btn-sm sf-retry'));
+    if (badge) els.status.append(badge);
+  }
+  els.status.dataset.tone = tone;
+  els.status.hidden = !text;
   // Once someone is connected, the link and QR code fold away behind "Add another device" (the host can send to more).
   const someone = live.some((p) => p.open);
   if (S.role === 'host') {
