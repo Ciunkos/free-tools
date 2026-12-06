@@ -211,9 +211,10 @@ test('files, an empty file and a large file arrive whole and in order', async ()
   assert.equal(out.state, 'saved');
 });
 
-test('skipped files are not sent', async () => {
-  const { sink } = await transfer({ spec: [['a', '1'], ['b', '2'], ['c', '3']], skip: [[1, 1]] });
+test('skipped files are not sent, and the sender says which file it is on (a skipped one never)', async () => {
+  const { sink, out } = await transfer({ spec: [['a', '1'], ['b', '2'], ['c', '3'], ['d', '4']], skip: [[1, 1], [3, 3]] });
   assert.deepEqual([...sink.out.keys()], ['a', 'c']);
+  assert.equal(out.current.path, 'c');
 });
 
 test('after a dropped run the receiver resumes from where it stopped, without gaps or repeats', async () => {

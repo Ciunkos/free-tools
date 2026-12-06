@@ -78,6 +78,8 @@ export class Outbox {
     try {
       for (const { entry, offset } of steps) {
         const file = this.files[entry.id];
+        /** The file being sent now, for the page to show (looking it up from the bytes would walk the whole list). */
+        this.current = entry;
         if (entry.size === 0) { await this.gate(w, run); w.bytes(encodeFrame(entry.id, 0)); continue; }
         let at = offset;
         while (at < entry.size) {

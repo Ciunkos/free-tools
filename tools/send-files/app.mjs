@@ -1113,8 +1113,7 @@ function tick() {
   for (const p of S.peers.values()) {
     for (const o of p.outs.values()) {
       if (!o.view) continue;
-      const current = o.box.manifest.entries.find((e) => e.id === currentOf(o.box))?.path;
-      fillProgress(o.view, o, o.box.acked, o.box.planned, current, o.box.paused);
+      fillProgress(o.view, o, o.box.acked, o.box.planned, o.box.current?.path, o.box.paused);
     }
     for (const inc of p.ins.values()) {
       if (!inc.view || !inc.inbox) continue;
@@ -1123,13 +1122,6 @@ function tick() {
     }
   }
 }
-const currentOf = (box) => {
-  // The file being acknowledged now: where acked bytes fall in the plan.
-  let left = box.acked;
-  for (const e of box.manifest.entries) { if (left < e.size) return e.id; left -= e.size; }
-  return -1;
-};
-
 /* ---------- picking ---------- */
 
 async function picked(list) {
