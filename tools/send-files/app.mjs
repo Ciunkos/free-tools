@@ -5,7 +5,7 @@ import { $, track, reportError, strings, toast, copy } from '../kit.mjs';
 import { derive, randomId, counter, seal, open, KEY_RE } from './crypto.mjs';
 import { roomLine } from './signal.mjs';
 import { PeerLink, STUN, manualOffer, manualAnswer, applyAnswer, pathOf } from './peer.mjs';
-import { pauseBefore, throughRelayOnly, shouldStartOver, MAX_TRIES, lookForDirect, STALL_MS } from './retry.mjs';
+import { pauseBefore, throughRelayOnly, shouldStartOver, MAX_TRIES, lookForDirect, STALL_MS, DIRECT_TRIES } from './retry.mjs';
 import { wire, Outbox, Inbox, whyOf } from './transfer.mjs';
 import { readControl, decodeFrame, RelayServers, buildManifest, manifestCollector, manifestParts, packManifest, toRanges, fileKind, extOf, formatBytes, describeDevice, countBucket, sizeBucket, VERSION } from './protocol.mjs';
 import { fromInput, fromDrop, fromPaste, withoutClutter, titleOf, thumbnails } from './pick.mjs';
@@ -821,7 +821,9 @@ function fillProgress(view, t, done, total, current, paused) {
   view.bar.firstChild.style.width = pct.toFixed(1) + '%';
   view.bar.setAttribute('aria-valuenow', String(Math.round(pct)));
   const speed = speedOf(t, done);
-  const parts = [say(U.progress, { done: size(done), total: size(total) })];
+  // Nothing yet: what is coming, and that it is starting (not "0 B of").
+  const parts = [done ? say(U.progress, { done: size(done), total: size(total) }) : size(total)];
+  if (!done && !paused) parts.push(U.starting);
   if (paused) parts.push(U.paused);
   else if (speed > 0) { parts.push(say(U.speed, { speed: size(speed) })); if (total > done) parts.push(say(U.left, { time: duration((total - done) / speed) })); }
   view.line.textContent = parts.join(' · ');
@@ -948,11 +950,7 @@ function incomingCard(p, inc) {
   inc.view = null;
   if (inc.declined) { card.append(h('p', { class: 'sf-note', text: U.canceled }), tiles); return card; }
   if (!inc.inbox) {
-    const gs = groups(man);
-    if (gs.length > 1) card.append(selection(man, inc, gs));
-    card.append(modes(man, inc));
-    const planned = man.entries.filter((e) => !inc.skip.has(e.id)).reduce((n, e) => n + e.size, 0);
-    if ((inc.mode === 'files' || (inc.mode === 'zip' && !can.pickFile())) && planned > MEMORY_WARN) card.append(h('p', { class: 'sf-note', text: U.memoryNote }));
+    // The folder is picked and holds an earlier copy: only that question now (the choices above it are made).
     if (inc.earlier) {
       const e = inc.earlier;
       card.append(h('p', { class: 'sf-note', text: say(e.all ? U.earlierAll : U.earlierSome, { folder: e.folder, files: count(U.files, e.found.have.size), size: size(e.found.bytes) }) }));
@@ -961,6 +959,11 @@ function incomingCard(p, inc) {
         btn(U.newCopy, null, () => continueCopy(p, inc, false), 'btn sf-btn-quiet')));
       return card;
     }
+    const gs = groups(man);
+    if (gs.length > 1) card.append(selection(man, inc, gs));
+    card.append(modes(man, inc));
+    const planned = man.entries.filter((e) => !inc.skip.has(e.id)).reduce((n, e) => n + e.size, 0);
+    if ((inc.mode === 'files' || (inc.mode === 'zip' && !can.pickFile())) && planned > MEMORY_WARN) card.append(h('p', { class: 'sf-note', text: U.memoryNote }));
     const go = btn(inc.checking ? U.checking : U.accept, GLYPH.check, () => accept(p, inc), 'drop-btn drop-btn-sm sf-accept');
     go.disabled = !p.open || inc.checking || inc.skip.size === man.entries.length;
     if (inc.tried && inc.mode === 'folder') card.append(h('p', { class: 'sf-note', text: U.continueHint }));
@@ -994,7 +997,13 @@ function incomingCard(p, inc) {
 /** Why it is relayed, as far as this page can tell: two devices in one Nearby lobby share an internet address, so they
     are on one network and something there (or the Mac's Local Network setting) keeps them apart. */
 const sameNetwork = (p) => Boolean(S.viaNearby || (p.name && NEAR.peers.some((x) => x.name === p.name)));
-const relayNote = (p) => (sameNetwork(p) ? say(U.relaySameNet, { device: who(p) || U.otherDevice }) : U.relaySlow);
+const MAC = /Mac/.test(navigator.platform || navigator.userAgent);
+/** Still looking for a direct path (heal's direct()): not when forced through the relay, given up, or out of tries. */
+const looking = (p) => !FORCE_RELAY && !p.noDirect && p.directTries < DIRECT_TRIES;
+const relayNote = (p) => {
+  if (!sameNetwork(p)) return U.relaySlow;
+  return [say(U.relaySameNet, { device: who(p) || U.otherDevice }), looking(p) ? U.relayLooking : '', MAC ? U.relayMac : U.relayApart].filter(Boolean).join(' ');
+};
 
 const continuedNote = (inc) => h('p', { class: 'sf-note', text: say(U.continued, { folder: inc.continued.folder, files: count(U.files, inc.continued.files), size: size(inc.continued.bytes) }) });
 

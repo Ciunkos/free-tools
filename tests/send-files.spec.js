@@ -213,7 +213,7 @@ test('a full disk stops it with the reason; the sender hears why; "Try again" in
   // The same folder: what the first try wrote whole stays, the rest arrives next to it, nothing is copied twice.
   await expect(card.locator('.sf-done-h')).toContainText('Saved into project', { timeout: 20000 });
   await expect(card.locator('.sf-done-h')).not.toContainText('(2)');
-  await expect(card).toContainText(/Continued in “project”: \d+ files? \(.+\) were already there/);
+  await expect(card).toContainText(/Continued in “project”\. Already there, so not sent again: \d+ files? \(.+\)/);
   await expect(pa.locator('.sf-to-done')).toContainText('Sent to');
   const tree = await pb.evaluate(async () => {
     const out = [];
@@ -249,7 +249,7 @@ test('a folder with an earlier, stopped copy: the page asks, then only the rest 
   await expect(card.getByRole('button', { name: 'Save a new copy' })).toBeVisible();
   await card.getByRole('button', { name: 'Continue the copy' }).click();
   await expect(card.locator('.sf-done-h')).toContainText('Saved into project', { timeout: 20000 });
-  await expect(card).toContainText(/Continued in “project”: 2 files \(.+\) were already there/);
+  await expect(card).toContainText(/Continued in “project”\. Already there, so not sent again: 2 files \(.+\)/);
   const tree = await pb.evaluate(async () => {
     const out = [];
     const walk = async (d, at) => { for await (const [n, h] of d.entries()) { if (n.endsWith('.crswap')) continue; if (h.kind === 'directory') await walk(h, at + n + '/'); else out.push(at + n + '=' + (await h.getFile()).size); } };
