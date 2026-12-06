@@ -796,9 +796,9 @@ function summary(man) {
   return [counted ? null : count(U.files, n), folders ? count(U.folders, folders) : null, size(man.total)].filter(Boolean).join(' · ');
 }
 
-function progressBlock(t, hooks) {
+function progressBlock(t, hooks, label) {
   const wrap = h('div', { class: 'sf-prog' });
-  const bar = h('div', { class: 'sf-bar', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': '0' }, h('span'));
+  const bar = h('div', { class: 'sf-bar', role: 'progressbar', 'aria-label': label, 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': '0' }, h('span'));
   const line = h('p', { class: 'sf-prog-text' });
   const now = h('p', { class: 'sf-prog-file' });
   const actions = h('div', { class: 'sf-prog-actions' });
@@ -866,7 +866,7 @@ function renderOut() {
       } else row.append(h('p', { class: 'sf-to-h' }, h('span', { class: 'sf-to-dev', text: '→ ' + (who(p) || '…') }), h('span', { class: 'sf-to-state', text: outState(o, p) })));
       o.view = null;
       if (['sending', 'paused'].includes(o.box.state)) {
-        o.view = progressBlock({ paused: o.box.paused }, { pause: () => { o.box.paused ? o.box.resume() : o.box.pause(); p.w?.json({ t: o.box.paused ? 'pause' : 'resume', id: man.id }); render(); }, cancel: () => { o.box.cancel(); p.w?.json({ t: 'cancel', id: man.id }); render(); } });
+        o.view = progressBlock({ paused: o.box.paused }, { pause: () => { o.box.paused ? o.box.resume() : o.box.pause(); p.w?.json({ t: o.box.paused ? 'pause' : 'resume', id: man.id }); render(); }, cancel: () => { o.box.cancel(); p.w?.json({ t: 'cancel', id: man.id }); render(); } }, say(U.barTo, { device: who(p) || U.otherDevice }));
         row.append(o.view.wrap);
         if (p.path === 'relay') row.append(h('p', { class: 'sf-note', text: relayNote(p) }));
       }
@@ -977,7 +977,7 @@ function incomingCard(p, inc) {
     inc.view = progressBlock({ paused: inc.paused }, {
       pause: () => { inc.paused = !inc.paused; p.w.json({ t: inc.paused ? 'pause' : 'resume', id: man.id }); render(); },
       cancel: () => { p.w.json({ t: 'cancel', id: man.id }); inc.inbox.cancel(); render(); }
-    });
+    }, say(U.barFrom, { device: who(p) || U.otherDevice }));
     card.append(inc.view.wrap);
     if (inc.continued) card.append(continuedNote(inc));
     if (p.path === 'relay') card.append(h('p', { class: 'sf-note', text: relayNote(p) }));
@@ -988,6 +988,10 @@ function incomingCard(p, inc) {
     const e = inc.inbox?.error;
     card.append(h('p', { class: 'sf-note sf-error', text: say(U.failed, { why: U.why[e ? whyOf(e) : inc.why] || U.why.write_error }) }));
     if (e?.path) card.append(h('p', { class: 'sf-note', text: say(U.failedFile, { path: e.path, error: e.name || String(e.message || e) }) }));
+    // Into a folder, what was written stays: worth knowing before "Try again" (the same folder continues from there).
+    // Counted by the folder (files are closed in the background: the receiver's place can be past one that then failed).
+    const kept = inc.mode === 'folder' ? inc.inbox?.sink.saved : null;
+    if (kept?.files) card.append(h('p', { class: 'sf-note', text: say(U.failedKept, { files: count(U.files, kept.files), size: size(kept.bytes) }) }));
     // The offer still stands on the other side: pick another place (another disk, a .zip) and go again.
     if (p.open) card.append(h('div', { class: 'sf-row' }, btn(U.tryElsewhere, GLYPH.folder, () => { inc.inbox = null; inc.why = null; inc.tried = true; if (p.active?.state !== 'receiving') p.active = null; render(); }, 'btn btn-sm')));
   }

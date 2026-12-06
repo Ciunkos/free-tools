@@ -205,6 +205,8 @@ test('a full disk stops it with the reason; the sender hears why; "Try again" in
   await card.locator('.sf-accept').click();
   await expect(card.locator('.sf-error')).toHaveText('The transfer stopped: the disk is full', { timeout: 20000 });
   await expect(card).toContainText('File: project/src/deep/data.bin (QuotaExceededError)');
+  // What was written whole before it stopped is said, in whole files: not the bytes of the one that failed.
+  await expect(card).toContainText(/Saved before it stopped, and kept in the folder: \d+ files? \((\d+ B|[\d.]+ KB)\)/);
   await expect(pa.locator('.sf-to-state')).toContainText('could not save it: the disk is full');
   await card.getByRole('button', { name: 'Try again' }).click();
   await expect(card).toContainText('Pick the same folder to continue where it stopped');

@@ -70,9 +70,11 @@ test('a refused folder name falls back too, and the files in it still arrive', a
   assert.equal(r.problems.length, 0, 'a folder renamed is seen in the tree; its files are not listed one by one');
 });
 
-test('a full disk stops the transfer, with its reason', async () => {
+test('a full disk stops the transfer, with its reason; what was saved whole is counted, the file that failed is not', async () => {
   const { root } = disk({ quota: 3 });
-  await assert.rejects(save(folderSink(root), [['w/a.txt', 'AB'], ['w/b.txt', 'CD']]), { name: 'QuotaExceededError' });
+  const sink = folderSink(root);
+  await assert.rejects(save(sink, [['w/a.txt', 'AB'], ['w/b.txt', 'CD']]), { name: 'QuotaExceededError' });
+  assert.deepEqual(sink.saved, { files: 1, bytes: 2 });
 });
 
 test('twenty files in a row that cannot be written stop it: the folder is the trouble, not the files', async () => {

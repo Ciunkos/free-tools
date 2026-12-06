@@ -162,6 +162,8 @@ export function folderSink(root, { merge = new Set(), inside = null } = {}) {
   /** The path in the folder: without its top folder when the person picked that folder itself. */
   const place = (path) => (inside && path.startsWith(inside + '/') ? path.slice(inside.length + 1) : path);
   const problems = [];
+  /** Files closed whole (their size): what stays in the folder if the transfer stops. */
+  const saved = { files: 0, bytes: 0 };
   const writing = new Set();
   const closing = new Set();
   let fatal = null, inARow = 0;
@@ -230,6 +232,7 @@ export function folderSink(root, { merge = new Set(), inside = null } = {}) {
   return {
     kind: 'folder',
     problems,
+    saved,
     async open(entry) {
       check();
       const want = entry.path.split('/').pop();
@@ -271,6 +274,8 @@ export function folderSink(root, { merge = new Set(), inside = null } = {}) {
               await b.flush();
               await stream.close();
               inARow = 0;
+              saved.files += 1;
+              saved.bytes += entry.size || 0;
               if (made.as !== want) problems.push({ path: entry.path, error: 'renamed', message: '', as: made.as });
             } catch (e) { failed(entry, e); await Promise.resolve(stream.abort?.()).catch(() => {}); remove(); }
           })();
