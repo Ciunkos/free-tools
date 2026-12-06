@@ -169,12 +169,14 @@ function memorySink() {
   return { out, async open(e) { const parts = []; return { write: (b) => { parts.push(b.slice()); }, close: () => { out.set(e.path, Buffer.concat(parts)); } }; }, async finish() { return out; } };
 }
 
-async function transfer({ spec, skip = [], dropAfter = Infinity }) {
+async function transfer({ spec, skip = [], dropAfter = Infinity, unreadable = {} }) {
   const picked = files(spec);
   const manifest = buildManifest(picked, 'E'.repeat(22), 'x');
   const [sendEnd, recvEnd] = channelPair();
   const sw = fakeWire(sendEnd), rw = fakeWire(recvEnd);
-  const out = new Outbox({ manifest, files: picked.map((p) => p.file) });
+  // unreadable: { index: error name } → that file fails to read, as one deleted after it was picked does.
+  const gone = (name) => ({ size: 1, slice: () => ({ arrayBuffer: () => Promise.reject(new DOMException('gone', name)) }) });
+  const out = new Outbox({ manifest, files: picked.map((p, i) => (unreadable[i] ? gone(unreadable[i]) : p.file)) });
   const sink = memorySink();
   const collect = manifestCollector();
   let inbox = null, frames = 0, finished;
@@ -184,6 +186,7 @@ async function transfer({ spec, skip = [], dropAfter = Infinity }) {
       const m = readControl(d);
       if (m.t === 'manifest') { const whole = collect.add(m); if (whole) whole.then((got) => { inbox = new Inbox(got, sink, { onState: (s) => s === 'saved' && finished() }); rw.json(inbox.accept(skip)); }); }
       if (m.t === 'done') inbox.done(rw);
+      if (m.t === 'skip') inbox.leaveOut(m.entry, m.why);
       return;
     }
     frames += 1;
@@ -215,6 +218,16 @@ test('skipped files are not sent, and the sender says which file it is on (a ski
   const { sink, out } = await transfer({ spec: [['a', '1'], ['b', '2'], ['c', '3'], ['d', '4']], skip: [[1, 1], [3, 3]] });
   assert.deepEqual([...sink.out.keys()], ['a', 'c']);
   assert.equal(out.current.path, 'c');
+});
+
+test('a file gone since it was picked is skipped and listed on both sides; the rest arrives', async () => {
+  const { sink, out, inbox } = await transfer({ spec: [['w/a', '1'], ['w/b', '2'], ['w/c', '3']], unreadable: { 1: 'NotFoundError' } });
+  assert.deepEqual([...sink.out.keys()], ['w/a', 'w/c']);
+  assert.equal(out.state, 'saved');
+  assert.deepEqual(out.skipped, [{ path: 'w/b', error: 'NotFoundError' }]);
+  assert.deepEqual(inbox.result.problems.map((x) => [x.path, x.error]), [['w/b', 'unreadable']]);
+  assert.equal(out.acked, out.planned, 'the sender ends at 100%');
+  assert.equal(inbox.written, inbox.planned, 'so does the receiver');
 });
 
 test('after a dropped run the receiver resumes from where it stopped, without gaps or repeats', async () => {

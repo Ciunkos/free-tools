@@ -18,6 +18,8 @@ const U = strings();
 const lang = U.lang === 'pl' ? 'pl' : 'en';
 const RELAY_MAX = 5e9;
 const MEMORY_WARN = 1.5e9;
+/** A file moved, deleted or changed after it was picked: the person's doing, said on the card; not reported as a bug. */
+const EXPECTED_READ = new Set(['NotFoundError', 'NotReadableError']);
 /** From this size one file is saved to a picked file by default rather than downloaded. */
 const SAVE_TO_AT = 200e6;
 const ME = describeDevice(navigator.userAgent, navigator.maxTouchPoints);
@@ -426,6 +428,7 @@ function onMessage(p, data) {
     case 'accept': if (out) startSending(p, out, m); break;
     case 'ack': out?.box.ack(m.bytes); return;
     case 'done': inc?.inbox?.done(p.w); return;
+    case 'skip': inc?.inbox?.leaveOut(m.entry, m.why); return;
     case 'saved': if (out) { out.box.saved(); track('xfer_done', { side: 'sender', kind: p.path }); } break;
     case 'decline': out?.box.set('declined'); break;
     case 'pause': out?.box.pause(); if (inc) inc.pausedByOther = true; break;
@@ -483,7 +486,7 @@ function offerTo(p) {
   if (!S.offer?.parts || !p.open || p.outs.has(S.offer.manifest.id)) return;
   const box = new Outbox(S.offer, { onProgress: schedule, onState: (state, o) => {
     if (state === 'saved') announce(say(U.sentTo, { device: who(p) || U.otherDevice }));
-    if (state === 'failed') { track('xfer_failed', { side: 'sender', why: 'read', error: o.error?.cause?.name || 'Error' }); reportError(o.error?.cause || o.error, { tool: 'send-files', where: 'read', ext: o.error?.path ? extOf(o.error.path) : '' }); }
+    if (state === 'failed') { track('xfer_failed', { side: 'sender', why: 'read', error: o.error?.cause?.name || 'Error' }); const c = o.error?.cause || o.error; if (!EXPECTED_READ.has(c?.name)) reportError(c, { tool: 'send-files', where: 'read', ext: o.error?.path ? extOf(o.error.path) : '' }); }
     render();
   } });
   box.thumbs = S.offer.thumbs;
@@ -569,7 +572,7 @@ async function accept(p, inc) {
   } catch (e) {
     inc.checking = false;
     render();
-    if (e?.name !== 'AbortError') { toast(String(e?.message || e)); reportError(e, { tool: 'send-files', where: 'pick_target', mode: inc.mode }); }
+    if (e?.name !== 'AbortError') { toast(String(e?.message || e)); if (e?.name !== 'NotAllowedError') reportError(e, { tool: 'send-files', where: 'pick_target', mode: inc.mode }); }
     return;
   }
   start(p, inc, sink, have);
@@ -609,7 +612,8 @@ function start(p, inc, sink, have) {
         announce(say(U.failed, { why: U.why[whyOf(e)] || U.why.write_error }));
         track('xfer_failed', { side: 'receiver', why: whyOf(e), error: e?.name || 'Error', mode: inc.mode });
         // The file's kind, never its name: names are the person's.
-        reportError(e, { tool: 'send-files', where: 'write', mode: inc.mode, why: whyOf(e), ext: e?.path ? extOf(e.path) : '', files: countBucket(man.entries.length) });
+        // A full disk, a permission taken back, a folder gone: the person's situation, counted above; not a bug to look at.
+        if (whyOf(e) === 'write_error') reportError(e, { tool: 'send-files', where: 'write', mode: inc.mode, why: whyOf(e), ext: e?.path ? extOf(e.path) : '', files: countBucket(man.entries.length) });
       }
       render();
     }
@@ -907,7 +911,11 @@ function renderOut() {
         row.append(done);
         const took = tookText(o.box.planned, o.startedAt, o.endedAt ??= Date.now());
         if (took) row.append(h('p', { class: 'sf-note sf-took', text: took }));
-      } else row.append(h('p', { class: 'sf-to-h' }, h('span', { class: 'sf-to-dev', text: '→ ' + (who(p) || '…') }), h('span', { class: 'sf-to-state', text: outState(o, p) })));
+      }
+      if (o.box.state !== 'saved') row.append(h('p', { class: 'sf-to-h' }, h('span', { class: 'sf-to-dev', text: '→ ' + (who(p) || '…') }), h('span', { class: 'sf-to-state', text: outState(o, p) })));
+      // Gone since they were picked: not sent, by name (a few), so the person can look for them.
+      const gone = o.box.skipped || [];
+      if (gone.length) row.append(h('p', { class: 'sf-note', text: say(U.notRead, { files: gone.slice(0, 3).map((x) => x.path.split('/').pop()).join(', ') + (gone.length > 3 ? ' ' + say(U.andMore, { n: num.format(gone.length - 3) }) : '') }) }));
       o.view = null;
       if (['sending', 'paused'].includes(o.box.state)) {
         o.view = progressBlock({ paused: o.box.paused }, { pause: () => { o.box.paused ? o.box.resume() : o.box.pause(); p.w?.json({ t: o.box.paused ? 'pause' : 'resume', id: man.id }); render(); }, cancel: () => { o.box.cancel(); p.w?.json({ t: 'cancel', id: man.id }); render(); } }, say(U.barTo, { device: who(p) || U.otherDevice }));
@@ -1039,7 +1047,7 @@ function incomingCard(p, inc) {
     // The offer still stands on the other side: pick another place (another disk, a .zip) and go again.
     if (p.open) card.append(h('div', { class: 'sf-row' }, btn(U.tryElsewhere, GLYPH.folder, () => { inc.inbox = null; inc.why = null; inc.tried = true; if (p.active?.state !== 'receiving') p.active = null; render(); }, 'btn btn-sm')));
   }
-  else if (state === 'canceled') card.append(h('p', { class: 'sf-note', text: inc.byOther ? relayText(inc.why) || U.canceledByOther : U.canceled }));
+  else if (state === 'canceled') card.append(h('p', { class: 'sf-note', text: inc.byOther ? relayText(inc.why) || (U.why[inc.why] ? say(U.failed, { why: U.why[inc.why] }) : U.canceledByOther) : U.canceled }));
   card.append(tiles);
   return card;
 }
@@ -1123,9 +1131,9 @@ function savedBlock(inc) {
   if (r.kind === 'folder') wrap.append(h('p', { class: 'sf-note', text: U.openFolder }));
   if (r.problems?.length) {
     const box = h('details', { class: 'sf-problems', open: r.problems.length <= 5 });
-    box.append(h('summary', { text: say(U.problemsH, { n: num.format(r.problems.length) }) }));
+    box.append(h('summary', { text: say(U.problemsH, { files: count(U.files, r.problems.length) }) }));
     const ul = h('ul');
-    for (const x of r.problems.slice(0, 200)) ul.append(h('li', {}, h('span', { class: 'sf-problem-path', text: x.path }), h('span', { text: ' — ' + (x.as ? say(U.problemRenamed, { as: x.as }) : say(U.problemSkipped, { error: x.error })) })));
+    for (const x of r.problems.slice(0, 200)) ul.append(h('li', {}, h('span', { class: 'sf-problem-path', text: x.path }), h('span', { text: ' — ' + (x.as ? say(U.problemRenamed, { as: x.as }) : x.error === 'unreadable' ? U.problemUnreadable : say(U.problemSkipped, { error: x.error })) })));
     if (r.problems.length > 200) ul.append(h('li', { text: say(U.andMore, { n: num.format(r.problems.length - 200) }) }));
     box.append(ul);
     wrap.append(box);

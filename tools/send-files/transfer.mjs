@@ -53,6 +53,8 @@ export class Outbox {
     this.planned = 0;
     this.paused = false;
     this.wakeups = new Set();
+    /** Files that could not be read when their turn came (moved or deleted since they were picked): not sent. */
+    this.skipped = [];
   }
 
   /** Tells the other side about the files. Again after a reconnection, so it can resume. */
@@ -76,7 +78,7 @@ export class Outbox {
     this.acked = done;
     this.set(this.paused ? 'paused' : 'sending');
     try {
-      for (const { entry, offset } of steps) {
+      files: for (const { entry, offset } of steps) {
         const file = this.files[entry.id];
         /** The file being sent now, for the page to show (looking it up from the bytes would walk the whole list). */
         this.current = entry;
@@ -86,7 +88,19 @@ export class Outbox {
           await this.gate(w, run);
           const end = Math.min(entry.size, at + READ);
           let buf;
-          try { buf = new Uint8Array(await file.slice(at, end).arrayBuffer()); } catch (cause) { throw Object.assign(new Error('read_error', { cause }), { path: entry.path }); }
+          try { buf = new Uint8Array(await file.slice(at, end).arrayBuffer()); } catch (cause) {
+            // Not there any more (moved, deleted) before a byte of it went: left out, and the rest goes on. Gone midway,
+            // half a file would be wrong: the transfer stops.
+            if (at === 0) {
+              if (run !== this.run) throw new Stopped();
+              if (!this.skipped.some((x) => x.path === entry.path)) this.skipped.push({ path: entry.path, error: cause?.name || 'Error' });
+              this.planned -= entry.size;
+              w.json({ t: 'skip', id: this.manifest.id, entry: entry.id, why: String(cause?.name || 'Error').slice(0, 40) });
+              this.hooks.onProgress?.(this);
+              continue files;
+            }
+            throw Object.assign(new Error('read_error', { cause }), { path: entry.path });
+          }
           if (buf.byteLength !== end - at) throw Object.assign(new Error('read_error'), { path: entry.path });
           for (let p = 0; p < buf.byteLength; p += CHUNK) {
             await this.gate(w, run);
@@ -149,6 +163,8 @@ export class Inbox {
     this.ackedAt = 0;
     this.chain = Promise.resolve();
     this.state = 'offered';
+    /** Files the sender could not read (its 'skip'): listed with the sink's problems at the end. */
+    this.missing = [];
   }
 
   set(state) { this.state = state; this.hooks.onState?.(state, this); }
@@ -202,12 +218,29 @@ export class Inbox {
     this.hooks.onProgress?.(this);
   }
 
+  /** The sender could not read this file (gone since it was picked): it is left out, in order with the frames. */
+  leaveOut(entryId, why = '') {
+    this.chain = this.chain.then(() => {
+      const step = this.steps[this.index];
+      if (this.state !== 'receiving' || !step || step.entry.id !== entryId || this.offset !== 0 || this.writer) return;
+      this.missing.push({ path: step.entry.path, error: 'unreadable', message: String(why).slice(0, 40), as: null });
+      this.planned -= step.entry.size;
+      this.index += 1;
+      this.hooks.onProgress?.(this);
+    }).catch((e) => this.fail(e));
+    return this.chain;
+  }
+
   /** The sender says it sent everything; when all of it is written, the sink finishes (a zip closes, a folder is done). */
   done(w) {
     this.chain = this.chain.then(async () => {
       if (this.state !== 'receiving') return;
       if (this.index < this.steps.length) { w.json(this.resumeMessage()); return; }
       this.result = await this.sink.finish();
+      if (this.missing.length) {
+        const problems = [...(this.result?.problems || []), ...this.missing].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+        this.result = { ...this.result, problems };
+      }
       this.set('saved');
       w.json({ t: 'saved', id: this.manifest.id });
     }).catch((e) => this.fail(e, w));

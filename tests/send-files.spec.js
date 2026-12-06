@@ -9,7 +9,7 @@
    scripts/turn-secrets-from-negotium.sh --dev) and a budget service, so it is off by default. */
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -141,7 +141,7 @@ test('into a folder: a name the disk refuses is saved under another, a blocked f
   await card.locator('.sf-modes button', { hasText: 'Into a folder' }).click();
   await card.locator('.sf-accept').click();
   await expect(card.locator('.sf-done-h')).toContainText('Saved into docs', { timeout: 20000 });
-  await expect(card.locator('.sf-problems summary')).toHaveText('2 files are not as sent');
+  await expect(card.locator('.sf-problems summary')).toHaveText('Not as sent: 2 files');
   await expect(card.locator('.sf-problems li')).toHaveText(['docs/links/site.lnk — saved as site.lnk_ (this browser does not write that name)', 'docs/tool.exe — not saved: the browser blocked it (AbortError)']);
   const tree = await pb.evaluate(async () => {
     const out = [];
@@ -178,7 +178,7 @@ test('a folder the browser refuses file by file (.git/hooks) does not stop the t
   await card.locator('.sf-modes button', { hasText: 'Into a folder' }).click({ timeout: 20000 });
   await card.locator('.sf-accept').click();
   await expect(card.locator('.sf-done-h')).toContainText('Saved into repo', { timeout: 20000 });
-  await expect(card.locator('.sf-problems summary')).toHaveText('25 files are not as sent');
+  await expect(card.locator('.sf-problems summary')).toHaveText('Not as sent: 25 files');
   expect(errors).toEqual([]);
   await close();
 });
@@ -329,6 +329,30 @@ test('screen readers hear the offer and the result once, never every progress ti
   await expect(pa.locator('#sf-say')).toHaveText(/^Sent to /);
   // No live region holds a progress line or a card (each tick would be read out).
   expect(await pb.evaluate(() => document.querySelectorAll('[aria-live] .sf-card, [aria-live] .sf-prog-text').length)).toBe(0);
+  expect(errors).toEqual([]);
+  await close();
+});
+
+test('a file deleted after it was picked is left out and named on both sides; the rest arrives', async ({ browser }) => {
+  const root = mkdtempSync(join(tmpdir(), 'send-files-gone-'));
+  const dir = join(root, 'Report');
+  mkdirSync(dir);
+  for (const n of ['a.txt', 'b.txt', 'c.txt']) writeFileSync(join(dir, n), n);
+  const { pa, pb, b, errors, close } = await pair(browser);
+  await b.addInitScript(() => { window.showDirectoryPicker = async () => navigator.storage.getDirectory(); });
+  await pa.goto(URL);
+  await pa.locator('#sf-folder').setInputFiles(dir);
+  await linkOf(pa);
+  rmSync(join(dir, 'b.txt'));
+  await pb.goto(await linkOf(pa));
+  const card = pb.locator('.sf-incoming');
+  await card.locator('.sf-modes button', { hasText: 'Into a folder' }).click({ timeout: 20000 });
+  await card.locator('.sf-accept').click();
+  await expect(card.locator('.sf-done-h')).toContainText('Saved into Report', { timeout: 20000 });
+  await expect(card.locator('.sf-problems summary')).toHaveText('Not as sent: 1 file');
+  await expect(card.locator('.sf-problems li')).toContainText('Report/b.txt — not sent: it could not be read on the sending device');
+  await expect(pa.locator('.sf-to-done')).toContainText('Sent to');
+  await expect(pa.locator('.sf-to')).toContainText('Not sent, could not be read here (moved or deleted?): b.txt');
   expect(errors).toEqual([]);
   await close();
 });
