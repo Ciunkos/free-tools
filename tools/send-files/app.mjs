@@ -570,7 +570,7 @@ async function accept(p, inc) {
 }
 
 /** The folder picked holds an earlier copy: `yes` goes on with it (what is there whole is not sent), else a new copy. */
-function continueCopy(p, inc, yes) {
+async function continueCopy(p, inc, yes) {
   const e = inc.earlier;
   inc.earlier = null;
   if (!e) return;
@@ -578,6 +578,8 @@ function continueCopy(p, inc, yes) {
   track('xfer_continue', { files: countBucket(e.found.have.size), all: e.all, chosen: yes });
   if (!yes) { start(p, inc, folderSink(e.root), new Set()); return; }
   inc.continued = { files: e.found.have.size, bytes: e.found.bytes, folder: e.folder };
+  // What a tab closed mid-file left next to them goes first: those files are written again, under the same temporary name.
+  await e.found.clean?.().catch(() => {});
   start(p, inc, folderSink(e.root, e.found), e.found.have);
 }
 

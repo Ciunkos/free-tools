@@ -64,7 +64,8 @@ async function mergeFree(dir, name) {
  * same size (a browser writes a file to its place only when it is complete, so a whole size is a finished file), and
  * written after the file it copies last changed (one edited since, even to the same size, is sent again).
  * The copy is either in a folder of the offer's top name, or the picked folder is that folder itself (`inside`).
- * Returns { have: Set<entry id>, bytes, merge: Set<top name, or '' for loose files>, inside: top name | null }.
+ * Returns { have: Set<entry id>, bytes, merge: Set<top name, or '' for loose files>, inside: top name | null,
+ *           stale: temporary files of writes a closed tab never finished, next to files to be sent; clean() removes them }.
  */
 const SKEW_MS = 2000;
 export async function earlierCopy(root, entries, { budgetMs = 15_000, now = () => Date.now() } = {}) {
@@ -79,8 +80,9 @@ export async function earlierCopy(root, entries, { budgetMs = 15_000, now = () =
     })());
     return listing.get(dir);
   };
+  const paths = new Set(entries.map((e) => e.path));
   const tryIn = async (base, strip) => {
-    const have = new Set(), merge = new Set();
+    const have = new Set(), merge = new Set(), stale = [];
     let bytes = 0;
     const folders = new Map([['', base]]);
     for (const e of entries) {
@@ -96,7 +98,10 @@ export async function earlierCopy(root, entries, { budgetMs = 15_000, now = () =
         if (!dir) break;
       }
       if (!dir) continue;
-      const handle = (await list(dir)).files.get(parts.at(-1));
+      const { files } = await list(dir);
+      // Chrome writes a file to name.crswap and moves it into place when done: one left by a tab closed mid-file.
+      if (files.has(parts.at(-1) + '.crswap') && !paths.has(e.path + '.crswap')) stale.push({ dir, name: parts.at(-1) + '.crswap' });
+      const handle = files.get(parts.at(-1));
       if (!handle) continue;
       try {
         const there = await handle.getFile();
@@ -108,7 +113,8 @@ export async function earlierCopy(root, entries, { budgetMs = 15_000, now = () =
       bytes += e.size;
       merge.add(strip ? '' : parts.length > 1 ? parts[0] : '');
     }
-    return { have, bytes, merge: strip ? new Set() : merge, inside: strip || null };
+    const clean = () => Promise.allSettled(stale.map((x) => x.dir.removeEntry(x.name)));
+    return { have, bytes, merge: strip ? new Set() : merge, inside: strip || null, stale, clean };
   };
   // The picked folder as the copy itself: only when everything sent is in that one folder (else the rest lands in it).
   const top = entries[0]?.path.includes('/') ? entries[0].path.split('/')[0] : null;

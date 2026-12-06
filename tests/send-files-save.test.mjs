@@ -185,6 +185,18 @@ test('the picked folder counts as the copy itself only when all that is sent is 
   assert.equal(found.inside, null);
 });
 
+test('the temporary file a closed tab left (name.crswap) is listed to remove, unless it is one of the files sent', async () => {
+  const { root } = disk();
+  await stoppedAfter(root, [['w/a.txt', 'A'], ['w/keep.crswap', 'mine']], 2);
+  const w = await root.getDirectoryHandle('w');
+  await (await w.getFileHandle('b.txt.crswap', { create: true })).createWritable().then((x) => x.close());
+  await (await w.getFileHandle('other.crswap', { create: true })).createWritable().then((x) => x.close());
+  const found = await earlierCopy(root, entriesOf([['w/a.txt', 'A'], ['w/b.txt', 'B'], ['w/keep.crswap', 'mine'], ['w/keep', 'K']]));
+  assert.deepEqual(found.stale.map((x) => x.name), ['b.txt.crswap']);
+  await found.clean();
+  assert.deepEqual(root.tree().map((x) => x[0]), ['w/a.txt', 'w/keep.crswap', 'w/other.crswap']);
+});
+
 test('loose files continue too', async () => {
   const { root } = disk();
   await stoppedAfter(root, [['1.jpg', 'one']], 1);
