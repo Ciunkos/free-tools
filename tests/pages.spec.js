@@ -278,3 +278,12 @@ test('static files revalidate with 304 on reload instead of disappearing', async
   const again = await request.get('/free-tools/app.css', { headers: { ...(etag ? { 'If-None-Match': etag } : {}), ...(lm ? { 'If-Modified-Since': lm } : {}), 'Cache-Control': 'max-age=0' } });
   expect([200, 304]).toContain(again.status());
 });
+
+test('PostHog proxy: paths with a trailing slash are not redirected (a redirected POST loses its events)', async ({ request }) => {
+  for (const method of ['get', 'post']) {
+    const r = await request[method]('/free-tools/ph/nie-ma/', { maxRedirects: 0, data: method === 'post' ? 'x' : undefined });
+    expect(r.status(), method).toBe(404);
+  }
+  const zwykla = await request.get('/free-tools/', { maxRedirects: 0 });
+  expect(zwykla.status()).toBe(301);
+});

@@ -99,9 +99,12 @@ const app = {
     const wej = new URL(request.url);
     if (wej.hostname === 'www.' + APEX) { wej.hostname = APEX; return Response.redirect(wej.toString(), 301); }
     const testHost = /\.workers\.dev$/.test(wej.hostname) || wej.hostname === 'localhost' || wej.hostname === '127.0.0.1';
-    let cel = wej.pathname.replace(OGONKI, '') || wej.pathname;
-    if (cel.length > 1 && cel.endsWith('/')) cel = cel.slice(0, -1);
-    if (cel !== wej.pathname) { wej.pathname = cel; return Response.redirect(wej.toString(), 301); }
+    /* No canonical redirect for the PostHog proxy: the SDK posts to …/ph/e/ and a 301 drops the POST body (all events were lost). */
+    if (!wej.pathname.startsWith(ASSETY + '/ph/')) {
+      let cel = wej.pathname.replace(OGONKI, '') || wej.pathname;
+      if (cel.length > 1 && cel.endsWith('/')) cel = cel.slice(0, -1);
+      if (cel !== wej.pathname) { wej.pathname = cel; return Response.redirect(wej.toString(), 301); }
+    }
     const p = wej.pathname;
 
     if (testHost && p === '/robots.txt') return new Response('User-agent: *\nDisallow: /\n', { headers: { 'Content-Type': 'text/plain', 'X-Robots-Tag': 'noindex' } });
