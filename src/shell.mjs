@@ -12,7 +12,7 @@ const UI = {
     przemo: 'Przemo says', faq: 'Questions people ask', more: 'More free tools', all: 'All free tools',
     lang: 'Polski', langTitle: 'Polska wersja', home: 'ciunkos.com',
     authorH: 'Made by one person, for real problems',
-    author: 'I’m Przemysław Zalewski, a software engineer from Wrocław with 15+ years of shipping software. I build these tools when something annoys me, and I keep them free, fast and private. I work with Nomtek now 🎉 Need a tool like this built properly? We’re happy to get your project moving.',
+    author: 'I’m Przemysław Zalewski, a software engineer from Wrocław with 15+ years of shipping software. I build these tools when something annoys me, and I keep them free, fast and private.',
     nomtek: 'Talk to Nomtek', hire: 'Hire me', call: 'Book a free 30-min call', note: 'Built with AI help (Claude). Free, no sign-up, nothing you do here leaves your browser.',
     skip: 'Skip to content'
   },
@@ -20,7 +20,7 @@ const UI = {
     przemo: 'Przemo mówi', faq: 'Pytania, które ludzie zadają', more: 'Więcej darmowych narzędzi', all: 'Wszystkie darmowe narzędzia',
     lang: 'English', langTitle: 'English version', home: 'ciunkos.com',
     authorH: 'Zrobione przez jedną osobę, na prawdziwe problemy',
-    author: 'Jestem Przemysław Zalewski, programista z Wrocławia, od ponad 15 lat dowożę oprogramowanie. Takie narzędzia robię, gdy coś mnie irytuje, i zostawiam je darmowe, szybkie i prywatne. Pracuję teraz z Nomtekiem 🎉 Potrzebujesz porządnie zrobionego narzędzia? Chętnie ruszymy z Twoim projektem.',
+    author: 'Jestem Przemysław Zalewski, programista z Wrocławia, od ponad 15 lat dowożę oprogramowanie. Takie narzędzia robię, gdy coś mnie irytuje, i zostawiam je darmowe, szybkie i prywatne.',
     nomtek: 'Porozmawiaj z Nomtekiem', hire: 'Zatrudnij mnie', call: 'Umów darmowe 30 minut', note: 'Zrobione z pomocą AI (Claude). Za darmo, bez rejestracji, nic z tej strony nie wychodzi z Twojej przeglądarki.',
     skip: 'Przejdź do treści'
   }
@@ -64,11 +64,23 @@ export function moreTools(lang, current) {
 const NOMTEK_WEB = ['markdown-editor', 'base64', 'jwt-decoder', 'character-counter', 'converter'];
 const nomtekHref = (where) => `https://www.nomtek.com/services${NOMTEK_WEB.includes(where) ? '/web-development' : ''}?utm_source=ciunkos.com&amp;utm_medium=referral&amp;utm_campaign=fde&amp;utm_content=free-tools-${encodeURIComponent(where)}`;
 
+/* One Nomtek line per page, written for that tool (the author works at Nomtek since December 2026). A test keeps them unique. */
+export const NOMTEK_LINE = {
+  hub: { en: 'I work with Nomtek now 🎉 Need a tool like these, built for your company? We’re happy to get it moving.', pl: 'Pracuję teraz z Nomtekiem 🎉 Potrzebujesz takiego narzędzia dla swojej firmy? Chętnie z nim ruszymy.' },
+  'white-screen': { en: 'A white screen is the easy part 🎉 What goes on it, I build with Nomtek now. Got a product in mind?', pl: 'Biały ekran to ta łatwa część 🎉 To, co na nim, buduję teraz z Nomtekiem. Masz pomysł na produkt?' },
+  'jwt-decoder': { en: 'Token decoded. Who builds the login around it? 🎉 I do, with Nomtek now.', pl: 'Token rozkodowany. A kto zbuduje logowanie wokół niego? 🎉 Ja, teraz z Nomtekiem.' },
+  'character-counter': { en: 'Counted the characters? 🎉 I count on a whole team now: I joined Nomtek. Need an app built?', pl: 'Znaki policzone? 🎉 Ja liczę teraz na cały zespół: dołączyłem do Nomteku. Potrzebujesz aplikacji?' },
+  converter: { en: 'Files converted, right in your browser 🎉 Want a whole product built with the same care? I’m at Nomtek now.', pl: 'Pliki przekonwertowane, prosto w przeglądarce 🎉 Chcesz cały produkt zrobiony z tą samą starannością? Jestem teraz w Nomteku.' },
+  base64: { en: 'Decoded it? 🎉 The real thing I build with Nomtek now. Tell us what your app should do.', pl: 'Rozkodowane? 🎉 Prawdziwe aplikacje buduję teraz z Nomtekiem. Powiedz nam, co ma robić Twoja.' },
+  'markdown-editor': { en: 'Writing a spec in here? 🎉 Send it our way: I work with Nomtek now, and we build from specs like yours.', pl: 'Piszesz tu specyfikację? 🎉 Podeślij ją nam: pracuję teraz z Nomtekiem i budujemy z takich specyfikacji.' },
+  'send-files': { en: 'Your files are on their way 🎉 So am I: I joined Nomtek. Need software built? We’d love to hear about it.', pl: 'Twoje pliki są w drodze 🎉 Ja też ruszyłem: dołączyłem do Nomteku. Potrzebujesz oprogramowania? Chętnie posłuchamy.' }
+};
+
 export function authorCard(lang, where) {
   const U = UI[lang];
   return `<section class="ft-author" aria-labelledby="author-h"><div class="ft-author-in">
   <img src="${ASSETY}/przemo-160.webp" alt="Przemysław Zalewski" width="80" height="80" loading="lazy" decoding="async">
-  <div><h2 id="author-h">${esc(U.authorH)}</h2><p>${esc(U.author)}</p>
+  <div><h2 id="author-h">${esc(U.authorH)}</h2><p>${esc(U.author)}</p><p class="ft-nomtek">${esc((NOMTEK_LINE[where] || NOMTEK_LINE.hub)[lang])}</p>
   <p class="cta-row"><a class="btn btn-primary" href="${nomtekHref(where)}" rel="noopener" data-track="nomtek_clicked" data-where="${where}">${esc(U.nomtek)} →</a><a class="btn" href="${LINKI.hub[lang]}" data-track="cta_hire_clicked" data-where="${where}">${esc(U.hire)}</a><a class="btn" href="${LINKI.calendar}" rel="noopener" data-track="cta_call_clicked" data-where="${where}">${esc(U.call)}</a></p></div>
 </div></section>`;
 }

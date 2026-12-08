@@ -2,7 +2,7 @@
    (a regular followed link, the web development page for developer tools, the services page otherwise). */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { authorCard, ui } from '../src/shell.mjs';
+import { authorCard, ui, NOMTEK_LINE } from '../src/shell.mjs';
 import { LIVE } from '../src/meta.mjs';
 
 const links = (html) => html.match(/<a [^>]*nomtek\.com[^>]*>/g) || [];
@@ -30,6 +30,22 @@ test('developer tools link to web development, the rest to all services', () => 
 test('the card no longer says building tools for companies is a solo day job', () => {
   assert.doesNotMatch(ui('en').author, /day job/);
   assert.doesNotMatch(ui('pl').author, /codzienna praca/);
-  assert.match(ui('en').author, /Nomtek/);
-  assert.match(ui('pl').author, /Nomtekiem/);
+});
+
+test('every tool page has its own Nomtek line, written for that tool', () => {
+  const ids = [...LIVE, 'hub'];
+  assert.deepEqual(Object.keys(NOMTEK_LINE).sort(), [...ids].sort());
+  for (const lang of ['en', 'pl']) {
+    const lines = ids.map((id) => NOMTEK_LINE[id][lang]);
+    assert.equal(new Set(lines).size, lines.length, lang + ': no repeated line');
+    assert.equal(new Set(lines.map((l) => l.split(' ').slice(0, 2).join(' '))).size, lines.length, lang + ': no shared opening');
+    for (const id of ids) {
+      const l = NOMTEK_LINE[id][lang];
+      assert.match(l, /Nomtek/, id);
+      assert.match(l, /🎉/, id);
+      assert.ok(l.length <= 140, `${id} ${lang}: ${l.length}`);
+      assert.doesNotMatch(l, /—|not just|nie tylko/i);
+      assert.ok(authorCard(lang, id).includes(l.replace(/'/g, '&#39;')), id + ' ' + lang);
+    }
+  }
 });
