@@ -190,14 +190,17 @@ const UI = {
   en: {
     nav: 'Site map', summary: 'Independent senior full-stack engineer in Wrocław, Poland. Web apps, SaaS and AI agents in TypeScript and React, shipped on Cloudflare and measured in PostHog.',
     call: 'Book a 30-minute call', hire: 'Hire me', reply: 'I reply within 24 hours on working days, personally.', all: 'All',
-    updated: 'Updated', by: 'by', register: 'Business register entry (CEIDG)', country: ', Poland', lang: 'Język: polski'
+    now: 'Now Senior Forward Deployed Engineer at', nowAt: 'Nomtek', updated: 'Updated', by: 'by', register: 'Business register entry (CEIDG)', country: ', Poland', lang: 'Język: polski'
   },
   pl: {
     nav: 'Mapa strony', summary: 'Niezależny senior full-stack z Wrocławia. Aplikacje webowe, SaaS i agenci AI w TypeScripcie i Reakcie, wdrażane na Cloudflare i mierzone w PostHogu.',
     call: 'Umów 30-minutową rozmowę', hire: 'Zatrudnij mnie', reply: 'Odpowiadam w ciągu 24 godzin w dni robocze, osobiście.', all: 'Wszystko',
-    updated: 'Aktualizacja', by: '·', register: 'Wpis w CEIDG', country: '', lang: 'Language: English'
+    now: 'Teraz Senior Forward Deployed Engineer w', nowAt: 'Nomteku', updated: 'Aktualizacja', by: '·', register: 'Wpis w CEIDG', country: '', lang: 'Language: English'
   }
 };
+
+/* Employer since December 2026; a regular followed link, with UTM so the visit is attributed. */
+const FOOTER_EMPLOYER = 'https://www.nomtek.com/?utm_source=ciunkos.com&amp;utm_medium=referral&amp;utm_campaign=fde&amp;utm_content=footer';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const dateText = (iso, lang) => new Intl.DateTimeFormat(lang === 'pl' ? 'pl-PL' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(String(iso).slice(0, 10) + 'T00:00:00Z'));
@@ -208,8 +211,8 @@ const ext = (h) => /^https?:/.test(h);
  *  current: this page's path; the link with exactly this href (no #fragment) gets aria-current; alternate: {en, pl} paths of this page in both languages
  *  (adds a language switch); note: one app-specific small-print sentence; an empty <p data-vitals> is left for apps that
  *  lazy-load the Core Web Vitals badge into it; extra: [{title, links:[{label, href}]}]
- *  app-specific groups shown first. */
-export function siteFooter({ lang = 'en', updated, current = '', alternate, note = '', extra = [] } = {}) {
+ *  app-specific groups shown first; employer: false hides the "Now at Nomtek" line (job application pages). */
+export function siteFooter({ lang = 'en', updated, current = '', alternate, note = '', extra = [], employer = true } = {}) {
   const ui = UI[lang] || UI.en, l = lang === 'pl' ? 'pl' : 'en', c = FOOTER_CONTACT;
   const a = (href, label, where = 'footer') => {
     const cur = !ext(href) && !href.includes('#') && href === current;
@@ -219,7 +222,7 @@ export function siteFooter({ lang = 'en', updated, current = '', alternate, note
   const extras = extra.map((g, n) => group({ id: 'x' + n, title: P(g.title), links: g.links.map((x) => L(x.label, x.href)) }));
   const other = l === 'pl' ? 'en' : 'pl';
   return `<footer class="cf-foot" role="contentinfo"><div class="cf-wrap">
-<section class="cf-brand"><p class="cf-name"><a href="/" data-track="footer_link_clicked" data-where="footer-brand">Przemysław Zalewski <span>· Ciunkos</span></a></p><p class="cf-summary">${esc(ui.summary)}</p><p class="cf-ctas"><a class="cf-btn cf-primary" href="${c.calendar}" rel="noopener" data-track="cta_call_clicked" data-where="footer">${esc(ui.call)} →</a><a class="cf-btn" href="${l === 'pl' ? '/zatrudnij-mnie' : '/hire-me'}" data-track="footer_link_clicked" data-where="footer-cta">${esc(ui.hire)}</a></p><p class="cf-contact"><a href="mailto:${c.email}" data-track="cta_email_clicked" data-where="footer">${c.email}</a> · <a href="tel:${c.phone}" data-track="cta_phone_clicked" data-where="footer">${c.phoneDisplay}</a></p><p class="cf-small">${esc(ui.reply)}</p><p class="cf-social"><a href="${c.linkedin}" rel="me noopener">LinkedIn</a><a href="${c.x}" rel="me noopener">X</a><a href="${c.github}" rel="me noopener">GitHub</a>${alternate && alternate[other] ? `<a href="${esc(alternate[other])}" hreflang="${other}" lang="${other}">${esc(ui.lang)}</a>` : ''}</p></section>
+<section class="cf-brand"><p class="cf-name"><a href="/" data-track="footer_link_clicked" data-where="footer-brand">Przemysław Zalewski <span>· Ciunkos</span></a></p><p class="cf-summary">${esc(ui.summary)}</p>${employer ? `<p class="cf-now"><span aria-hidden="true">🎉</span> ${esc(ui.now)} <a href="${FOOTER_EMPLOYER}" rel="noopener" data-track="nomtek_clicked" data-where="footer">${esc(ui.nowAt)}</a></p>` : ''}<p class="cf-ctas"><a class="cf-btn cf-primary" href="${c.calendar}" rel="noopener" data-track="cta_call_clicked" data-where="footer">${esc(ui.call)} →</a><a class="cf-btn" href="${l === 'pl' ? '/zatrudnij-mnie' : '/hire-me'}" data-track="footer_link_clicked" data-where="footer-cta">${esc(ui.hire)}</a></p><p class="cf-contact"><a href="mailto:${c.email}" data-track="cta_email_clicked" data-where="footer">${c.email}</a> · <a href="tel:${c.phone}" data-track="cta_phone_clicked" data-where="footer">${c.phoneDisplay}</a></p><p class="cf-small">${esc(ui.reply)}</p><p class="cf-social"><a href="${c.linkedin}" rel="me noopener">LinkedIn</a><a href="${c.x}" rel="me noopener">X</a><a href="${c.github}" rel="me noopener">GitHub</a>${alternate && alternate[other] ? `<a href="${esc(alternate[other])}" hreflang="${other}" lang="${other}">${esc(ui.lang)}</a>` : ''}</p></section>
 <div class="cf-groups" aria-label="${esc(ui.nav)}">${extras.join('')}${FOOTER_GROUPS.map(group).join('')}</div>
 <div class="cf-legal"><p class="cf-vitals" data-vitals></p>${updated ? `<p data-ld-updated>${esc(ui.updated)} <time datetime="${esc(String(updated).slice(0, 10))}">${esc(dateText(updated, l))}</time> ${esc(ui.by)} <a href="/about" rel="author">Przemysław Zalewski</a></p>` : ''}${note ? `<p>${esc(note)}</p>` : ''}<p>Przemysław Zalewski, ul. Tęczowa 31A/56, 53-601 Wrocław${ui.country} · <span>NIP 8952144360</span> · <span>REGON 367652014</span> · <span>D-U-N-S 438385453</span> · <a href="${c.ceidg}" rel="noopener">${esc(ui.register)}</a></p></div>
 </div></footer>`;
@@ -234,6 +237,7 @@ export const SITE_FOOTER_CSS = `.cf-foot{max-width:none;width:auto;margin:56px 0
 .cf-foot *{box-sizing:border-box}.cf-foot a:hover{text-decoration:underline;text-underline-offset:3px}.cf-foot a:focus-visible{outline:2px solid currentColor;outline-offset:2px;border-radius:4px}
 .cf-foot .cf-wrap{max-width:1280px;margin:0 auto;padding:48px 24px 32px;display:grid;grid-template-columns:minmax(0,1fr);gap:40px}
 .cf-foot .cf-brand{display:grid;gap:10px;max-width:640px}.cf-foot .cf-name{font-size:22px;font-weight:700;letter-spacing:-.01em}.cf-foot .cf-name span{font-weight:400;color:var(--cf-muted)}.cf-foot .cf-summary{color:var(--cf-muted)}
+.cf-foot .cf-now{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px;justify-self:start;padding:6px 14px;border-radius:999px;background:#ffc300;color:#0f0f0f;font-size:14px;font-weight:600}.cf-foot.cf-foot.cf-foot.cf-foot .cf-now a{color:#0f0f0f;font-weight:700;text-decoration:underline;text-underline-offset:3px}
 .cf-foot .cf-ctas{display:flex;flex-wrap:wrap;gap:10px;margin-top:6px}.cf-foot .cf-btn{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border:1px solid var(--cf-line);border-radius:999px;font-weight:600}.cf-foot .cf-btn:hover{text-decoration:none;border-color:var(--cf-fg)}.cf-foot .cf-primary{background:var(--cf-accent);color:var(--cf-accent-fg);border-color:var(--cf-accent)}
 .cf-foot .cf-contact,.cf-foot .cf-small{font-size:14px}.cf-foot .cf-small{color:var(--cf-muted)}.cf-foot .cf-social{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:4px;font-size:14px;font-weight:600}
 .cf-foot .cf-groups{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:32px 28px;border-top:1px solid var(--cf-line);padding-top:32px}

@@ -12,16 +12,16 @@ const UI = {
     przemo: 'Przemo says', faq: 'Questions people ask', more: 'More free tools', all: 'All free tools',
     lang: 'Polski', langTitle: 'Polska wersja', home: 'ciunkos.com',
     authorH: 'Made by one person, for real problems',
-    author: 'I’m Przemysław Zalewski, a software engineer from Wrocław with 15+ years of shipping software. I build these tools when something annoys me, and I keep them free, fast and private. When your company needs a tool like this built properly, that is my day job.',
-    hire: 'Hire me', call: 'Book a free 30-min call', note: 'Built with AI help (Claude). Free, no sign-up, nothing you do here leaves your browser.',
+    author: 'I’m Przemysław Zalewski, a software engineer from Wrocław with 15+ years of shipping software. I build these tools when something annoys me, and I keep them free, fast and private. I work with Nomtek now 🎉 Need a tool like this built properly? We’re happy to get your project moving.',
+    nomtek: 'Talk to Nomtek', hire: 'Hire me', call: 'Book a free 30-min call', note: 'Built with AI help (Claude). Free, no sign-up, nothing you do here leaves your browser.',
     skip: 'Skip to content'
   },
   pl: {
     przemo: 'Przemo mówi', faq: 'Pytania, które ludzie zadają', more: 'Więcej darmowych narzędzi', all: 'Wszystkie darmowe narzędzia',
     lang: 'English', langTitle: 'English version', home: 'ciunkos.com',
     authorH: 'Zrobione przez jedną osobę, na prawdziwe problemy',
-    author: 'Jestem Przemysław Zalewski, programista z Wrocławia, od ponad 15 lat dowożę oprogramowanie. Takie narzędzia robię, gdy coś mnie irytuje, i zostawiam je darmowe, szybkie i prywatne. Gdy Twoja firma potrzebuje porządnie zrobionego narzędzia, to moja codzienna praca.',
-    hire: 'Zatrudnij mnie', call: 'Umów darmowe 30 minut', note: 'Zrobione z pomocą AI (Claude). Za darmo, bez rejestracji, nic z tej strony nie wychodzi z Twojej przeglądarki.',
+    author: 'Jestem Przemysław Zalewski, programista z Wrocławia, od ponad 15 lat dowożę oprogramowanie. Takie narzędzia robię, gdy coś mnie irytuje, i zostawiam je darmowe, szybkie i prywatne. Pracuję teraz z Nomtekiem 🎉 Potrzebujesz porządnie zrobionego narzędzia? Chętnie ruszymy z Twoim projektem.',
+    nomtek: 'Porozmawiaj z Nomtekiem', hire: 'Zatrudnij mnie', call: 'Umów darmowe 30 minut', note: 'Zrobione z pomocą AI (Claude). Za darmo, bez rejestracji, nic z tej strony nie wychodzi z Twojej przeglądarki.',
     skip: 'Przejdź do treści'
   }
 };
@@ -59,12 +59,17 @@ export function moreTools(lang, current) {
 </section>`;
 }
 
-function authorCard(lang, where) {
+/* Since December 2026 I work at Nomtek (Senior Forward Deployed Engineer): the card offers Nomtek's team first,
+   a regular followed link. Developer tools go to their web development page, the rest to all services. */
+const NOMTEK_WEB = ['markdown-editor', 'base64', 'jwt-decoder', 'character-counter', 'converter'];
+const nomtekHref = (where) => `https://www.nomtek.com/services${NOMTEK_WEB.includes(where) ? '/web-development' : ''}?utm_source=ciunkos.com&amp;utm_medium=referral&amp;utm_campaign=fde&amp;utm_content=free-tools-${encodeURIComponent(where)}`;
+
+export function authorCard(lang, where) {
   const U = UI[lang];
   return `<section class="ft-author" aria-labelledby="author-h"><div class="ft-author-in">
   <img src="${ASSETY}/przemo-160.webp" alt="Przemysław Zalewski" width="80" height="80" loading="lazy" decoding="async">
   <div><h2 id="author-h">${esc(U.authorH)}</h2><p>${esc(U.author)}</p>
-  <p class="cta-row"><a class="btn btn-primary" href="${LINKI.hub[lang]}" data-track="cta_hire_clicked" data-where="${where}">${esc(U.hire)}</a><a class="btn" href="${LINKI.calendar}" rel="noopener" data-track="cta_call_clicked" data-where="${where}">${esc(U.call)}</a></p></div>
+  <p class="cta-row"><a class="btn btn-primary" href="${nomtekHref(where)}" rel="noopener" data-track="nomtek_clicked" data-where="${where}">${esc(U.nomtek)} →</a><a class="btn" href="${LINKI.hub[lang]}" data-track="cta_hire_clicked" data-where="${where}">${esc(U.hire)}</a><a class="btn" href="${LINKI.calendar}" rel="noopener" data-track="cta_call_clicked" data-where="${where}">${esc(U.call)}</a></p></div>
 </div></section>`;
 }
 
