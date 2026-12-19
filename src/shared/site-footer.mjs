@@ -29,6 +29,7 @@ export const FOOTER_GROUPS = [
     L(P('AI engineer on contract', 'AI engineer na kontrakt'), P('/hire-ai-engineer-contract', '/zatrudnij-ai-engineera-na-kontrakt')),
     L(P('Senior for AI agencies', 'Senior dla agencji AI'), P('/hire-developer-for-ai-agencies', '/zatrudnij-programiste-dla-agencji-ai')),
     L(P('MCP connectors for Claude and ChatGPT', 'Konektory MCP do Claude i ChatGPT'), P('/hire-mcp-connector-developer', '/zatrudnij-programiste-konektorow-mcp')),
+    L(P('AI chatbots with sources and handoff', 'Chatboty AI ze źródłami i przekazaniem'), P('/hire-ai-chatbot-developer', '/zatrudnij-programiste-chatbotow-ai')),
     L(P('Security and compliance', 'Bezpieczeństwo i zgodność'), P('/hire-security-engineer', '/zatrudnij-specjaliste-bezpieczenstwa-aplikacji')),
     L(P('Company login for internal apps', 'Firmowe logowanie w apkach'), P('/hire-developer-company-login-internal-apps', '/zatrudnij-programiste-logowanie-firmowe')),
     L(P('KSeF integration', 'Integracja z KSeF'), P('/hire-ksef-integration-developer', '/zatrudnij-programiste-integracji-ksef')),
@@ -212,7 +213,9 @@ const ext = (h) => /^https?:/.test(h);
  *  (adds a language switch); note: one app-specific small-print sentence; an empty <p data-vitals> is left for apps that
  *  lazy-load the Core Web Vitals badge into it; extra: [{title, links:[{label, href}]}]
  *  app-specific groups shown first; employer: false hides the "Now at Nomtek" line (job application pages). */
-export function siteFooter({ lang = 'en', updated, current = '', alternate, note = '', extra = [], employer = true } = {}) {
+/* chat: the site assistant's bubble (the chat Worker serves /chat/widget.js; it draws nothing on pages it lists as
+   hidden and stores nothing before the visitor opens it). false on pages that must not carry it. */
+export function siteFooter({ lang = 'en', updated, current = '', alternate, note = '', extra = [], employer = true, chat = true } = {}) {
   const ui = UI[lang] || UI.en, l = lang === 'pl' ? 'pl' : 'en', c = FOOTER_CONTACT;
   const a = (href, label, where = 'footer') => {
     const cur = !ext(href) && !href.includes('#') && href === current;
@@ -225,7 +228,7 @@ export function siteFooter({ lang = 'en', updated, current = '', alternate, note
 <section class="cf-brand"><p class="cf-name"><a href="/" data-track="footer_link_clicked" data-where="footer-brand">Przemysław Zalewski <span>· Ciunkos</span></a></p><p class="cf-summary">${esc(ui.summary)}</p>${employer ? `<p class="cf-now"><span aria-hidden="true">🎉</span> ${esc(ui.now)} <a href="${FOOTER_EMPLOYER}" rel="noopener" data-track="nomtek_clicked" data-where="footer">${esc(ui.nowAt)}</a></p>` : ''}<p class="cf-ctas"><a class="cf-btn cf-primary" href="${c.calendar}" rel="noopener" data-track="cta_call_clicked" data-where="footer">${esc(ui.call)} →</a><a class="cf-btn" href="${l === 'pl' ? '/zatrudnij-mnie' : '/hire-me'}" data-track="footer_link_clicked" data-where="footer-cta">${esc(ui.hire)}</a></p><p class="cf-contact"><a href="mailto:${c.email}" data-track="cta_email_clicked" data-where="footer">${c.email}</a> · <a href="tel:${c.phone}" data-track="cta_phone_clicked" data-where="footer">${c.phoneDisplay}</a></p><p class="cf-small">${esc(ui.reply)}</p><p class="cf-social"><a href="${c.linkedin}" rel="me noopener">LinkedIn</a><a href="${c.x}" rel="me noopener">X</a><a href="${c.github}" rel="me noopener">GitHub</a>${alternate && alternate[other] ? `<a href="${esc(alternate[other])}" hreflang="${other}" lang="${other}">${esc(ui.lang)}</a>` : ''}</p></section>
 <div class="cf-groups" aria-label="${esc(ui.nav)}">${extras.join('')}${FOOTER_GROUPS.map(group).join('')}</div>
 <div class="cf-legal"><p class="cf-vitals" data-vitals></p>${updated ? `<p data-ld-updated>${esc(ui.updated)} <time datetime="${esc(String(updated).slice(0, 10))}">${esc(dateText(updated, l))}</time> ${esc(ui.by)} <a href="/about" rel="author">Przemysław Zalewski</a></p>` : ''}${note ? `<p>${esc(note)}</p>` : ''}<p>Przemysław Zalewski, ul. Tęczowa 31A/56, 53-601 Wrocław${ui.country} · <span>NIP 8952144360</span> · <span>REGON 367652014</span> · <span>D-U-N-S 438385453</span> · <a href="${c.ceidg}" rel="noopener">${esc(ui.register)}</a></p></div>
-</div></footer>`;
+</div></footer>${chat ? `<script type="module" src="/chat/widget.js" data-lang="${l}" async></script>` : ''}`;
 }
 
 export const SITE_FOOTER_CSS = `.cf-foot{max-width:none;width:auto;margin:56px 0 0;padding:0;display:block;--cf-bg:#f4f1ea;--cf-fg:#25231e;--cf-muted:#6b665b;--cf-line:#dcd7cb;--cf-accent:#d7f34b;--cf-accent-fg:#25231e;background:var(--cf-bg);color:var(--cf-fg);border-top:1px solid var(--cf-line);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;text-align:left}

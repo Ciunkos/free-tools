@@ -5,6 +5,9 @@
    KaTeX and Mermaid load only when used, preview HTML is sanitised, task boxes tick the source, dark theme. */
 import { test, expect, devices } from '@playwright/test';
 
+/* The site assistant's bubble comes from another Worker (chat); locally its script does not exist. */
+test.beforeEach(async ({ context }) => { await context.route('**/chat/widget.js', (r) => r.fulfill({ contentType: 'text/javascript', body: '' })); });
+
 const URL = '/free-tools/markdown-editor';
 /* The Desktop Chrome device reports Windows, so Monaco and the page use Ctrl. */
 const MOD = 'Control';

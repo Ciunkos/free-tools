@@ -5,6 +5,9 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 
+/* The site assistant's bubble comes from another Worker (chat); locally its script does not exist. */
+test.beforeEach(async ({ context }) => { await context.route('**/chat/widget.js', (r) => r.fulfill({ contentType: 'text/javascript', body: '' })); });
+
 const PAGES = [
   ['/free-tools', 'Free tools', 'CollectionPage'], ['/darmowe-narzedzia', 'Darmowe narzędzia', 'CollectionPage'],
   ['/free-tools/white-screen', 'White screen', 'WebApplication'], ['/darmowe-narzedzia/bialy-ekran', 'Biały ekran', 'WebApplication'],
