@@ -1,4 +1,5 @@
 /* White screen: copy (EN, PL), the first-viewport surface and the content below it. Client: screen.mjs, png.mjs. */
+import { pixelControls, pixelGuide, pixelFaq } from './pixels.mjs';
 import { esc, inline } from '../../src/html.mjs';
 import { BAZA, ASSETY, TOOLS, sciezka } from '../../src/meta.mjs';
 import { shell, faqLd, webApp, ui, PERSON_ID } from '../../src/shell.mjs';
@@ -24,15 +25,15 @@ const videoFiles = () => VIDEOS.map((v) => ({ ...v, bytes: statSync('public/free
 
 const C = {
   en: {
-    title: 'White Screen: Totally White Full-Screen Page, Free',
-    ogTitle: 'White screen: a totally white page, full screen in one click',
-    metaDescription: 'A totally white screen in one click. Clean your monitor and see every speck, check for dead pixels, or use it as a light. White PNGs up to 16K too.',
+    title: 'White Screen Online with a 5-Color Dead Pixel Test',
+    ogTitle: 'White screen and five-color monitor test',
+    metaDescription: 'Open a pure white screen, test for dead pixels on five solid colors, or download a white background in Full HD or 4K. Press F for full screen and Esc to exit.',
     crumb: 'White screen',
-    h1: 'White screen: a totally white page, full screen in one click',
-    lead: 'The area above this text is pure white (**#FFFFFF**). Press **Full screen** or the **F** key and your monitor, laptop, phone or TV turns white from edge to edge, so dust, fingerprints and streaks have nowhere to hide. Press **Esc** to come back. Free, no sign-up, nothing to install.',
+    h1: 'White screen and dead pixel test',
+    lead: 'Press **F** for a full white screen or **Esc** to leave. For a dark speck that stays put, try the five-color test below. You can also download a plain white PNG or a ten-hour MP4.',
     przemo: 'I was cleaning my monitor with screen wipes and kept missing the streaks. On a dark desktop you can’t see them. On white, every smear and speck shows. I typed “totally white screen” into Google and got pages buried under cookie banners, share buttons and ads.\n\nSo I built the page I wanted. It is white the moment it opens, one click makes it full screen, and Esc takes you back. Bookmark it, and send it to your parents next time they ask how to clean the TV.',
     stage: 'White screen', controls: 'White screen controls', fs: 'Full screen', fsExit: 'Exit full screen',
-    hint: 'Click anywhere or press <kbd>F</kbd> for full screen. <kbd>Esc</kbd> exits.', hintTouch: 'Tap the white area or the button for full screen.', shade: 'Shade', download: 'Download image', more: 'Tips, downloads and questions',
+    hint: 'Click anywhere or press <kbd>F</kbd> for full screen. <kbd>Esc</kbd> exits.', hintTouch: 'Tap the white area or the button for full screen.', shade: 'Shade', download: 'Download image', more: 'Pixel test and downloads',
     toastDesk: 'Press Esc or double-click to exit', toastTouch: 'Tap the screen, then Exit full screen',
     iosTip: 'On iPhone, Safari keeps a thin bar at the edges. For true edge-to-edge white, tap Share, then Add to Home Screen, and open it from there.',
     howH: 'How to clean your screen and actually see the dirt',
@@ -49,7 +50,7 @@ const C = {
     usesH: 'What people use a white screen for',
     uses: [
       ['Cleaning a screen', 'Dust, fingerprints and wipe streaks blend into a busy desktop. On even white they cast a shadow you cannot miss.'],
-      ['Dead and stuck pixel check', 'On white, a dead pixel shows as a black dot and a stuck one as a red, green or blue dot. Run it on a new monitor while you can still return it.'],
+      ['Dead and stuck pixel check', 'Check for dark points on white and bright ones on black. Compare each spot on red, green and blue using the test above.'],
       ['Backlight and uniformity', 'Yellow corners, darker edges, pressure marks and a pink or green tint all show on a full white field.'],
       ['Light for video calls', 'Put the white screen on a second monitor or a tablet next to the camera. Warm white is kinder to skin than the cold glow of a laptop.'],
       ['Make-up and selfie light', 'A phone or tablet in full screen is a soft, even light source you always have with you.'],
@@ -78,11 +79,12 @@ const C = {
       ['Keeps the screen awake', 'Yes, in most browsers', 'No', 'Yes']
     ],
     faq: [
+      pixelFaq('en'),
       { q: 'How do I make my whole screen white?', a: 'Open this page and press **Full screen** (or the **F** key, or click anywhere on the white area). The browser hides its tabs and bars and the whole display turns white. Press **Esc** to go back.' },
       { q: 'How do I exit the white screen?', a: 'Press **Esc** on a keyboard, or double-click. On a phone or tablet, tap the screen once to bring back the controls, then tap **Exit full screen**.' },
       { q: 'Does it work on iPhone?', a: 'Yes. Safari on iPhone lets only videos go truly full screen, so on an iPhone the **Full screen** button plays this page’s own white video full screen, edge to edge. With the warm, cool or dimmed shade the page fills the screen instead and Safari keeps a thin bar; for those, tap **Share**, then **Add to Home Screen**, and open the white screen from there. iPad and Android phones support real full screen for every shade.' },
       { q: 'How do I put a white screen on my TV?', a: 'Open this page in the TV’s web browser, cast the browser tab from your phone or laptop, or connect a laptop with HDMI and press F. Without a browser, download the 10-hour white MP4 below and play it from a USB stick or the TV’s media player.' },
-      { q: 'Can a white screen damage my display?', a: 'No. A few minutes of white is ordinary use for LCD and OLED alike. Burn-in on OLED comes from the same picture, such as a logo or a taskbar, staying on screen for hundreds of hours. A plain white field has no shape to burn in. If you use an OLED as a light for hours every day, lower the brightness a little.' },
+      { q: 'Can a white screen damage my display?', a: 'Use a comfortable brightness and close the test when you finish. For prolonged use on an OLED display, follow the manufacturer’s advice on static images, brightness and screen sleep.' },
       { q: 'Should I clean my screen while it is on?', a: 'Clean it while it is off, then turn it on and check it on white. A dark panel hides nothing while you wipe, it is cooler so the liquid dries without streaks, and you will not click anything by accident.' },
       { q: 'Why does my white look yellow, blue or not bright enough?', a: 'A web page cannot change your screen’s brightness or colour. Turn brightness up and switch off auto-brightness, Night Shift, True Tone, Night Light or Eye Comfort mode for the most neutral white. The **Warm** and **Cool** shades are there on purpose, for lighting.' },
       { q: 'Will my screen go to sleep?', a: 'In full screen the page asks the browser to keep the display awake (the Screen Wake Lock API, supported by Chrome, Edge, Safari and Firefox). If yours does not support it, change the sleep setting or use the 10-hour video.' },
@@ -93,15 +95,15 @@ const C = {
     ]
   },
   pl: {
-    title: 'Biały ekran: cały ekran na biało jednym kliknięciem',
-    ogTitle: 'Biały ekran: cały ekran na biało jednym kliknięciem',
-    metaDescription: 'Całkowicie biały ekran jednym kliknięciem. Wyczyść monitor i zobacz każdy pyłek, sprawdź martwe piksele albo zrób z ekranu lampę. Białe PNG do 16K.',
+    title: 'Biały ekran online i test martwych pikseli w 5 kolorach',
+    ogTitle: 'Biały ekran i test monitora na pięciu kolorach',
+    metaDescription: 'Włącz białe tło na cały ekran telefonu lub monitora. Sprawdź martwe piksele na pięciu kolorach albo pobierz biały obraz PNG w Full HD lub 4K.',
     crumb: 'Biały ekran',
-    h1: 'Biały ekran: cały ekran na biało jednym kliknięciem',
-    lead: 'Pole nad tym tekstem jest idealnie białe (**#FFFFFF**). Naciśnij **Pełny ekran** albo klawisz **F**, a monitor, laptop, telefon czy telewizor zrobi się biały od krawędzi do krawędzi i kurz, odciski palców i smugi nie mają się gdzie schować. **Esc** wraca. Za darmo, bez rejestracji, nic do instalowania.',
+    h1: 'Biały ekran online i test martwych pikseli',
+    lead: 'Naciśnij **F** lub stuknij w białe pole, żeby wypełnić ekran. Widzisz ciemną kropkę? Sprawdź ją na pięciu kolorach. Niżej pobierzesz też białe tło PNG i dziesięciogodzinny film MP4.',
     przemo: 'Czyściłem monitor nawilżanymi chusteczkami do ekranów i ciągle przegapiałem smugi. Na ciemnej tapecie ich nie widać, na białym tle wychodzi każdy zaciek i pyłek. Wpisałem w Google „totally white screen” i dostałem strony zawalone banerami cookies, przyciskami do udostępniania i reklamami.\n\nZrobiłem więc stronę, jakiej sam chciałem. Jest biała od razu po otwarciu, jedno kliknięcie daje pełny ekran, a Esc wraca. Dodaj ją do zakładek i wyślij rodzicom, gdy następnym razem zapytają, jak wyczyścić telewizor.',
     stage: 'Biały ekran', controls: 'Sterowanie białym ekranem', fs: 'Pełny ekran', fsExit: 'Zamknij pełny ekran',
-    hint: 'Kliknij w dowolnym miejscu albo naciśnij <kbd>F</kbd>, żeby włączyć pełny ekran. <kbd>Esc</kbd> wychodzi.', hintTouch: 'Stuknij w białe pole albo w przycisk, żeby włączyć pełny ekran.', shade: 'Odcień', download: 'Pobierz obraz', more: 'Porady, pliki i pytania',
+    hint: 'Kliknij w dowolnym miejscu albo naciśnij <kbd>F</kbd>, żeby włączyć pełny ekran. <kbd>Esc</kbd> wychodzi.', hintTouch: 'Stuknij w białe pole albo w przycisk, żeby włączyć pełny ekran.', shade: 'Odcień', download: 'Pobierz obraz', more: 'Test pikseli i pliki',
     toastDesk: 'Esc albo podwójne kliknięcie, żeby wyjść', toastTouch: 'Dotknij ekranu, potem Zamknij pełny ekran',
     iosTip: 'Na iPhonie Safari zostawia cienki pasek przy krawędziach. Żeby biel była od krawędzi do krawędzi, stuknij Udostępnij, potem Do ekranu początkowego, i otwórz stronę stamtąd.',
     howH: 'Jak wyczyścić ekran i naprawdę zobaczyć brud',
@@ -118,7 +120,7 @@ const C = {
     usesH: 'Do czego ludzie używają białego ekranu',
     uses: [
       ['Czyszczenie ekranu', 'Kurz, odciski palców i smugi po chusteczkach giną na kolorowej tapecie. Na równej bieli rzucają cień, którego nie przegapisz.'],
-      ['Test martwych pikseli', 'Na bieli martwy piksel to czarna kropka, a zablokowany to kropka czerwona, zielona albo niebieska. Sprawdź nowy monitor, póki możesz go zwrócić.'],
+      ['Test martwych pikseli', 'Na bieli szukaj ciemnych punktów, na czerni jasnych. Porównaj je na czerwonym, zielonym i niebieskim tle w teście powyżej.'],
       ['Podświetlenie i równomierność', 'Żółte rogi, ciemniejsze krawędzie, ślady nacisku i różowy albo zielony odcień widać na całej białej powierzchni.'],
       ['Światło do wideorozmów', 'Włącz biały ekran na drugim monitorze albo tablecie obok kamery. Ciepła biel jest łaskawsza dla cery niż zimna poświata laptopa.'],
       ['Światło do makijażu i selfie', 'Telefon albo tablet na pełnym ekranie to miękkie, równe światło, które zawsze masz przy sobie.'],
@@ -147,11 +149,12 @@ const C = {
       ['Ekran nie gaśnie', 'Tak, w większości przeglądarek', 'Nie', 'Tak']
     ],
     faq: [
+      pixelFaq('pl'),
       { q: 'Jak zrobić cały ekran na biało?', a: 'Otwórz tę stronę i naciśnij **Pełny ekran** (albo klawisz **F**, albo kliknij w dowolnym miejscu białego pola). Przeglądarka schowa karty i paski, a cały ekran zrobi się biały. **Esc** wraca.' },
       { q: 'Jak wyjść z białego ekranu?', a: 'Naciśnij **Esc** na klawiaturze albo kliknij dwukrotnie. Na telefonie lub tablecie dotknij ekranu, żeby pokazać przyciski, i stuknij **Zamknij pełny ekran**.' },
       { q: 'Czy działa na iPhonie?', a: 'Tak. Safari na iPhonie pozwala przejść na prawdziwy pełny ekran tylko filmom, więc na iPhonie przycisk **Pełny ekran** odtwarza na pełnym ekranie własne białe wideo tej strony, od krawędzi do krawędzi. Przy ciepłym, chłodnym albo przygaszonym odcieniu strona wypełnia ekran, a Safari zostawia cienki pasek; wtedy stuknij **Udostępnij**, potem **Do ekranu początkowego**, i otwórz biały ekran stamtąd. iPad i telefony z Androidem obsługują prawdziwy pełny ekran dla każdego odcienia.' },
       { q: 'Jak włączyć biały ekran na telewizorze?', a: 'Otwórz tę stronę w przeglądarce telewizora, prześlij kartę przeglądarki z telefonu albo laptopa, albo podłącz laptop przez HDMI i naciśnij F. Bez przeglądarki pobierz poniżej 10-godzinne białe MP4 i odtwórz je z pendrive’a albo w odtwarzaczu telewizora.' },
-      { q: 'Czy biały ekran może uszkodzić wyświetlacz?', a: 'Nie. Kilka minut bieli to zwykłe użycie, zarówno dla LCD, jak i OLED. Wypalenie na OLED-ach bierze się z tego samego obrazu, na przykład logo albo paska zadań, wyświetlanego przez setki godzin. Jednolita biel nie ma kształtu, który mógłby się wypalić. Jeśli codziennie przez kilka godzin używasz OLED-a jako lampy, zmniejsz trochę jasność.' },
+      { q: 'Czy biały ekran może uszkodzić wyświetlacz?', a: 'Ustaw wygodną jasność i po teście zamknij stronę. Jeśli używasz ekranu OLED przez dłuższy czas, sprawdź zalecenia producenta dotyczące statycznych obrazów, jasności i wygaszania.' },
       { q: 'Czy czyścić ekran, gdy jest włączony?', a: 'Czyść, gdy jest wyłączony, a potem włącz go i sprawdź na bieli. Wyłączona matryca jest chłodniejsza, więc płyn schnie bez smug, i nic przypadkiem nie klikniesz.' },
       { q: 'Dlaczego biel jest żółtawa, niebieskawa albo za ciemna?', a: 'Strona nie może zmienić jasności ani kolorów ekranu. Podkręć jasność i wyłącz automatyczną jasność, Night Shift, True Tone, Światło nocne albo tryb ochrony oczu, a biel będzie najbardziej neutralna. Odcienie **Ciepła** i **Chłodna** są tu celowo, do oświetlenia.' },
       { q: 'Czy ekran nie zgaśnie?', a: 'Na pełnym ekranie strona prosi przeglądarkę, żeby nie wygaszała ekranu (Screen Wake Lock API, obsługują je Chrome, Edge, Safari i Firefox). Jeśli Twoja przeglądarka tego nie potrafi, zmień czas wygaszania albo użyj 10-godzinnego filmu.' },
@@ -180,7 +183,8 @@ function surface(lang, T, paths) {
       <a class="dock-dl" href="#download" data-track="dock_download_clicked">${ICON_DL}<span>${esc(T.download)}</span></a>
     </div>
   </div>
-  <a class="stage-more ui" href="#content">${esc(T.more)} <span aria-hidden="true">↓</span></a>
+  <a class="stage-more ui" href="#pixel-test">${esc(T.more)} <span aria-hidden="true">↓</span></a>
+  ${pixelControls(lang)}
   <p class="stage-toast" id="stage-toast" role="status" aria-live="polite" data-desk="${esc(T.toastDesk)}" data-touch="${esc(T.toastTouch)}" data-ios="${esc(T.iosTip)}"></p>
 </section>`;
 }
@@ -191,9 +195,10 @@ function body(lang, T) {
   const groups = [...new Set(PRESETS.map((p) => p.group))];
   const prebuilt = PRESETS.filter((p) => p.prebuilt);
   return `
+${pixelGuide(lang)}
 <section aria-labelledby="how"><h2 id="how">${esc(T.howH)}</h2>
   <p>${esc(T.howIntro)}</p>
-  <ol class="steps">${T.steps.map(([h, t]) => `<li><h3>${esc(h)}</h3><p>${esc(t)}</p></li>`).join('')}</ol>
+  <ol class="steps">${T.steps.map(([h, t], i) => `<li id="clean-${i + 1}"><h3>${esc(h)}</h3><p>${esc(t)}</p></li>`).join('')}</ol>
   <p><a class="btn btn-primary" href="#stage" data-fs-jump data-track="fullscreen_from_steps">${esc(T.fs)} ↑</a></p>
 </section>
 
@@ -249,7 +254,7 @@ export function render({ lang, wersja, updated }) {
     { '@context': 'https://schema.org', '@type': 'HowTo', '@id': url + '#how', name: T.howH, description: T.howIntro, totalTime: T.howTotal, inLanguage: lang,
       supply: (lang === 'pl' ? ['Dwie ściereczki z mikrofibry', 'Chusteczki do ekranów albo woda destylowana'] : ['Two microfibre cloths', 'Screen wipes or distilled water']).map((name) => ({ '@type': 'HowToSupply', name })),
       tool: { '@type': 'HowToTool', name: TOOLS[ID].name[lang], url },
-      step: T.steps.map(([name, text], i) => ({ '@type': 'HowToStep', position: i + 1, name, text, url: url + '#how' })) },
+      step: T.steps.map(([name, text], i) => ({ '@type': 'HowToStep', position: i + 1, name, text, url: url + '#clean-' + (i + 1) })) },
     { '@context': 'https://schema.org', '@type': 'VideoObject', '@id': url + '#video', name: T.vidName, description: T.vidDesc, inLanguage: lang,
       thumbnailUrl: [BAZA + ASSETY + '/og/white-screen-' + lang + '.jpg', BAZA + ASSETY + '/img/' + fileName(1920, 1080)], uploadDate: VIDEO_PUBLISHED, duration: 'PT10H',
       contentUrl: BAZA + ASSETY + '/video/' + VIDEOS[0].file, encodingFormat: 'video/mp4', width: 1920, height: 1080, isFamilyFriendly: true, isAccessibleForFree: true,

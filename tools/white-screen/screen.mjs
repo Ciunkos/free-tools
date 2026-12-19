@@ -21,8 +21,8 @@ async function enter(how) {
   try {
     if (stage.requestFullscreen) await stage.requestFullscreen({ navigationUI: 'hide' });
     else if (stage.webkitRequestFullscreen) stage.webkitRequestFullscreen();
-    else if (stage.dataset.tint === 'white' && videoFullscreen(how)) return;
-    else pseudo(true, true);
+    else if (!testing() && stage.dataset.tint === 'white' && videoFullscreen(how)) return;
+    else pseudo(true, !testing());
   } catch { pseudo(true, false); }
   track('fullscreen_entered', { how, mode: nativeFs ? 'native' : 'pseudo', tint: stage.dataset.tint });
 }
@@ -51,7 +51,7 @@ function changed() {
   stage.classList.toggle('is-fs', on && !stage.classList.contains('is-pseudo'));
   fsBtn.querySelector('.fs-label').textContent = on ? fsBtn.dataset.labelExit : fsBtn.dataset.labelEnter;
   if (on) { wake(true); if (!stage.classList.contains('is-pseudo')) show(touch ? toast.dataset.touch : toast.dataset.desk, 2600); activity(true); }
-  else { wake(false); hideToast(); activity(); }
+  else { wake(false); hideToast(); activity(); if (testing()) finishTest(); }
 }
 document.addEventListener('fullscreenchange', changed);
 document.addEventListener('webkitfullscreenchange', changed);
@@ -80,7 +80,7 @@ activity();
 
 /* Click or tap on the surface: when idle on touch, the first tap only brings the controls back. Outside full screen it enters. */
 stage.addEventListener('click', (e) => {
-  if (e.target.closest('.dock, .stage-top, .stage-more')) return;
+  if (e.target.closest('.dock, .stage-top, .stage-more, .pixel-bar')) return;
   const wasIdle = stage.classList.contains('is-idle');
   activity();
   if (e.detail > 1) return;
@@ -89,7 +89,7 @@ stage.addEventListener('click', (e) => {
   enter('surface');
 });
 stage.addEventListener('dblclick', (e) => {
-  if (e.target.closest('.dock, .stage-top, .stage-more')) return;
+  if (e.target.closest('.dock, .stage-top, .stage-more, .pixel-bar')) return;
   if (isFs() && Date.now() - enteredAt > 600) exit(); else if (!isFs()) enter('dblclick');
 });
 fsBtn.addEventListener('click', () => toggle('button'));
@@ -98,9 +98,65 @@ for (const a of document.querySelectorAll('[data-fs-jump]')) a.addEventListener(
 /* ---------- Keyboard ---------- */
 document.addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey || (e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable]'))) return;
+  if (testing()) {
+    if (e.key === 'Escape') { e.preventDefault(); exit(); }
+    else if (['ArrowLeft', 'ArrowRight'].includes(e.key)) {
+      e.preventDefault();
+      if (!e.repeat) nextColor(e.key === 'ArrowLeft' ? -1 : 1);
+    }
+    return;
+  }
   if (e.key === 'f' || e.key === 'F') { e.preventDefault(); toggle('key'); }
   else if (e.key === 'Escape' && stage.classList.contains('is-pseudo')) pseudo(false);
   else if (/^[1-4]$/.test(e.key) && (isFs() || stage.getBoundingClientRect().bottom > innerHeight / 2)) { setTint(TINTS[+e.key - 1], 'key'); activity(); }
+});
+
+/* The test changes the surface temporarily. Keep the chosen white and the URL intact. */
+const bar = $('.pixel-bar');
+const startTest = $('[data-pixel-start]');
+const status = $('output', bar);
+startTest.hidden = false;
+$('.pixel-help').hidden = false;
+$('[data-pixel-copy]').hidden = false;
+const colors = JSON.parse(status.dataset.colors);
+const testing = () => !bar.hidden;
+let colorIndex = 0;
+function nextColor(delta) {
+  colorIndex = (colorIndex + delta + colors.length) % colors.length;
+  stage.dataset.test = String(colorIndex);
+  status.textContent = (colorIndex + 1) + '/5 · ' + colors[colorIndex];
+  activity();
+}
+function finishTest() {
+  bar.hidden = true;
+  delete stage.dataset.test;
+  stage.removeAttribute('tabindex');
+  startTest.focus({ preventScroll: true });
+  startTest.scrollIntoView({ block: 'center', behavior: 'instant' });
+}
+startTest.addEventListener('click', () => {
+  colorIndex = 0;
+  bar.hidden = false;
+  nextColor(0);
+  stage.tabIndex = -1;
+  stage.focus({ preventScroll: true });
+  enter('pixels');
+});
+$('[data-pixel-prev]').addEventListener('click', () => nextColor(-1));
+$('[data-pixel-next]').addEventListener('click', () => nextColor(1));
+$('[data-pixel-close]').addEventListener('click', exit);
+const copyTest = $('[data-pixel-copy]');
+const copyLabel = copyTest.textContent;
+let copiedTimer;
+copyTest.addEventListener('click', async e => {
+  e.preventDefault();
+  const link = location.origin + location.pathname + '#pixel-test';
+  try {
+    await navigator.clipboard.writeText(link);
+    copyTest.textContent = copyTest.dataset.copied;
+    clearTimeout(copiedTimer);
+    copiedTimer = setTimeout(() => { copyTest.textContent = copyLabel; }, 2000);
+  } catch { window.prompt(copyLabel, link); }
 });
 
 /* ---------- Shades ---------- */

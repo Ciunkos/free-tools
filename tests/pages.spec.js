@@ -290,3 +290,46 @@ test('PostHog proxy: paths with a trailing slash are not redirected (a redirecte
   const zwykla = await request.get('/free-tools/', { maxRedirects: 0 });
   expect(zwykla.status()).toBe(301);
 });
+
+test('white screen: five manual test colors, arrow keys and restoration of the previous shade', async ({ page }) => {
+  await page.goto('/darmowe-narzedzia/bialy-ekran#warm');
+  const stage = page.locator('#stage');
+  await expect(stage).toHaveAttribute('data-tint', 'warm');
+  const start = page.locator('[data-pixel-start]');
+  await expect(start).toHaveCount(1, { timeout: 1500 });
+  await start.click();
+  const colors = ['255, 255, 255', '0, 0, 0', '255, 0, 0', '0, 255, 0', '0, 0, 255'];
+  for (const [i, color] of colors.entries()) {
+    if (i === 1) await page.keyboard.press('ArrowRight');
+    else if (i) await page.locator('[data-pixel-next]').click();
+    await expect(stage).toHaveCSS('background-color', 'rgb(' + color + ')');
+  }
+  await page.keyboard.press('ArrowLeft');
+  await expect(stage).toHaveCSS('background-color', 'rgb(0, 255, 0)');
+  await page.locator('[data-pixel-close]').click();
+  await expect(stage).toHaveCSS('background-color', 'rgb(255, 243, 224)');
+  await expect(start).toBeFocused();
+  await expect(page).toHaveURL(/#warm$/);
+});
+
+test('white screen: pixel guide links work with or without JavaScript', async ({ page }) => {
+  for (const path of ['/free-tools/white-screen', '/darmowe-narzedzia/bialy-ekran']) {
+    await page.goto(path);
+    await expect(page.locator('#pixel-test')).toHaveCount(1, { timeout: 1500 });
+    await expect(page.locator('#pixel-test figure svg[role="img"]')).toHaveCount(3);
+    await expect(page.locator('#pixel-test a[href*="eizo"]')).toHaveCount(1);
+    await expect(page.locator('a[href="#pixel-test"]').first()).toBeVisible();
+  }
+});
+
+test.describe('white screen without JavaScript', () => {
+  test.use({ javaScriptEnabled: false });
+  test('the guide and downloads remain accessible without inactive test controls', async ({ page }) => {
+    await page.goto('/free-tools/white-screen#pixel-test');
+    await expect(page.locator('#pixel-test figure')).toBeVisible();
+    await expect(page.locator('[data-pixel-start]')).toBeHidden({ timeout: 1000 });
+    await expect(page.locator('[data-pixel-copy]')).toBeHidden();
+    await page.locator('#pixel-test a[href="#download"]').click();
+    await expect(page.locator('#download')).toBeInViewport();
+  });
+});
