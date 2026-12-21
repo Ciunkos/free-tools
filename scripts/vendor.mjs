@@ -18,6 +18,10 @@ const monacoLite = {
   name: 'monaco-lite',
   setup(b) {
     b.onResolve({ filter: /^virtual:monaco$/ }, () => ({ path: 'monaco', namespace: 'virtual' }));
+    /* Monaco carries its own copy of DOMPurify (esm/vs/base/browser/dompurify/dompurify.js, 3.4.17 in 0.58.0, with open
+       advisories). Its sanitizer imports that file's default export, the same shape as the dompurify package, so the import
+       goes to the patched version this repo already depends on, and the bundle keeps one DOMPurify instead of two. */
+    b.onResolve({ filter: /\/dompurify\/dompurify\.js$/ }, (a) => (/monaco-editor/.test(a.importer) ? b.resolve('dompurify', { resolveDir: process.cwd(), kind: 'import-statement' }) : null));
     b.onLoad({ filter: /.*/, namespace: 'virtual' }, () => ({
       contents: readFileSync(MONACO_MAIN, 'utf8').split('\n').filter((l) => !/monaco-lsp-client|languages\/features\/|^export \{ __src_languages_features|^export \{ index as lsp/.test(l)).join('\n'),
       resolveDir: dirname(MONACO_MAIN), loader: 'js'

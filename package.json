@@ -38,6 +38,9 @@
   "overrides": {
     "miniflare": {
       "ws": "^8.23.0"
+    },
+    "monaco-editor": {
+      "dompurify": "$dompurify"
     }
   }
 }
