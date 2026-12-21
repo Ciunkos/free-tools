@@ -25,6 +25,7 @@ export const FOOTER_CONTACT = {
 export const FOOTER_GROUPS = [
   { id: 'work', title: P('Work with me', 'Współpraca'), hub: P('/hire-me', '/zatrudnij-mnie'), links: [
     L(P('Hire me', 'Zatrudnij mnie'), P('/hire-me', '/zatrudnij-mnie')),
+    L(P('All services', 'Wszystkie usługi'), P('/services', '/uslugi')),
     L(P('AI-built app rescue', 'Ratunek dla apki z AI'), P('/vibe-coding-rescue', '/ratunek-dla-apki')),
     L(P('AI engineer on contract', 'AI engineer na kontrakt'), P('/hire-ai-engineer-contract', '/zatrudnij-ai-engineera-na-kontrakt')),
     L(P('Senior for AI agencies', 'Senior dla agencji AI'), P('/hire-developer-for-ai-agencies', '/zatrudnij-programiste-dla-agencji-ai')),
@@ -43,7 +44,8 @@ export const FOOTER_GROUPS = [
     L(P('Price and start date', 'Cena i termin startu'), P('/engagement-configurator', '/konfigurator-wspolpracy')),
     L(P('Two-minute fit quiz', 'Dwuminutowy quiz'), P('/you-and-przemyslaw', '/ty-i-przemyslaw'))
   ] },
-  { id: 'tech', title: P('Technologies', 'Technologie'), hub: P('/hire-me', '/zatrudnij-mnie'), links: [
+  { id: 'tech', title: P('Technologies', 'Technologie'), hub: P('/tech-stack', '/stos-technologiczny'), links: [
+    L(P('Tech stack', 'Stos technologiczny'), P('/tech-stack', '/stos-technologiczny')),
     L('Agentic engineering', P('/hire-agentic-engineer', '/zatrudnij-agentic-engineera')),
     L(P('AI & agents', 'AI i agenci'), P('/hire-ai-developer', '/zatrudnij-programiste-ai')),
     L(P('AI in your company', 'AI w Twojej firmie'), P('/hire-ai-consultant', '/zatrudnij-konsultanta-ai')),
