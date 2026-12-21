@@ -3,7 +3,7 @@
 Built by `node scripts/vendor.mjs send-files` from the pinned npm packages, unmodified apart from bundling and minifying:
 
 - zod 4.6.7 (MIT)
-- client-zip 2.5.1 (MIT)
+- client-zip 2.6.0 (MIT)
 - qrcode-generator 2.0.4 (MIT)
 - jsqr 1.4.0 (Apache-2.0)
 
