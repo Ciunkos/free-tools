@@ -41,7 +41,7 @@ export const FOOTER_GROUPS = [
     L(P('Senior for founders who code', 'Senior dla właściciela, który koduje'), P('/hire-senior-developer-for-founders-who-code', '/zatrudnij-seniora-dla-wlasciciela-ktory-koduje')),
     L(P('Off WordPress in hours', 'Bez WordPressa w kilka godzin'), P('/hire-developer-wordpress-migration', '/zatrudnij-programiste-migracja-z-wordpressa')),
     L(P('Developers from Poland: costs', 'Programista z Polski: koszty'), P('/hire-software-developer-poland', '/zatrudnij-programiste-z-polski')),
-    L(P('Price and start date', 'Cena i termin startu'), P('/engagement-configurator', '/konfigurator-wspolpracy')),
+    L(P('See a price range', 'Widełki cenowe'), P('/engagement-configurator', '/konfigurator-wspolpracy')),
     L(P('Two-minute fit quiz', 'Dwuminutowy quiz'), P('/you-and-przemyslaw', '/ty-i-przemyslaw'))
   ] },
   { id: 'tech', title: P('Technologies', 'Technologie'), hub: P('/tech-stack', '/stos-technologiczny'), links: [
