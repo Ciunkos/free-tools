@@ -183,6 +183,7 @@ export const FOOTER_GROUPS = [
     L(P('About Przemysław', 'O Przemysławie'), '/about'),
     L(P('Contact', 'Kontakt'), '/about#contact'),
     L(P('Resume', 'CV'), '/resume'),
+    L(P('Search this site', 'Szukaj na stronie'), P('/search', '/szukaj')),
     L(P('All apps and tools', 'Wszystkie aplikacje i narzędzia'), '/apps'),
     L(P('Core Web Vitals of this site', 'Core Web Vitals tej strony'), '/checks/ciunkos.com'),
     L('Blog', '/')
