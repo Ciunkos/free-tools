@@ -161,6 +161,20 @@ export const FOOTER_GROUPS = [
     L(P('CodeWarriors: coding arena', 'CodeWarriors: arena programistów'), '/codewarriors'),
     L('Sliding Puzzle', '/sliding-puzzle')
   ] },
+  { id: 'tv', title: P('Calm scenes for your TV', 'Sceny na telewizor'), hub: P('/watch', '/ogladaj'), links: [
+    L(P('All TV scenes', 'Wszystkie sceny'), P('/watch', '/ogladaj')),
+    L(P('Fireplace for your TV', 'Kominek na telewizor'), P('/watch/fireplace', '/ogladaj/kominek')),
+    L(P('Fireplace with carols', 'Kominek z kolędami'), P('/watch/christmas-fireplace', '/ogladaj/kominek-swiateczny-z-koledami')),
+    L(P('Christmas scenes', 'Sceny na święta'), P('/watch/christmas', '/ogladaj/swieta')),
+    L(P('New Year’s Eve countdown', 'Odliczanie do Nowego Roku'), P('/watch/new-years-eve-countdown', '/ogladaj/odliczanie-do-nowego-roku')),
+    L(P('Rain on the window', 'Odgłosy deszczu'), P('/watch/rain-on-window', '/ogladaj/odglosy-deszczu')),
+    L(P('Lofi for studying', 'Lofi do nauki'), P('/watch/lofi-study', '/ogladaj/lofi-do-nauki')),
+    L(P('Jazz café in the rain', 'Kawiarnia z jazzem'), P('/watch/coffee-shop-ambience', '/ogladaj/kawiarnia-jazz')),
+    L(P('Aquarium for kids', 'Akwarium dla dzieci'), P('/watch/aquarium-for-kids', '/ogladaj/akwarium-dla-dzieci')),
+    L(P('Coral reef for kids', 'Rafa koralowa dla dzieci'), P('/watch/coral-reef-for-kids', '/ogladaj/rafa-koralowa-dla-dzieci')),
+    L(P('Winter art for your TV', 'Zimowy obraz na telewizor'), P('/watch/winter-tv-art', '/ogladaj/zimowy-obraz')),
+    L(P('How to put a fireplace on a TV', 'Jak włączyć kominek na telewizorze'), P('/watch/how-to-put-a-fireplace-on-tv', '/ogladaj/jak-wlaczyc-kominek-na-telewizorze'))
+  ] },
   { id: 'learn', title: P('Articles', 'Artykuły'), hub: P('/'), links: [
     L(P('Coding is dead. Long live the Forward Deployed Engineer', 'Koniec klepania kodu. Niech żyje Forward Deployed Engineer'), P('/forward-deployed-engineer-coding-is-dead', '/forward-deployed-engineer-koniec-klepania-kodu')),
     L('Node.js 26 LTS: what’s new and how to upgrade', '/node-js-26-lts-whats-new-and-how-to-upgrade'),
