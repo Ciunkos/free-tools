@@ -3,6 +3,6 @@
    ciunkos.com/scripts/check-posthog-copies.mjs --fix. */
 export const POSTHOG_SDK = {
   version: "1.459.0",
-  src: "/vendor/posthog/1.459.0-893056bd/posthog.js",
-  integrity: "sha384-HIsxHODv/1dT8j259EW57bLeACgLHvb5tIIDn7cEDmhYJsWzDc/+jDp0Ir0Sg2Md"
+  src: "/vendor/posthog/1.459.0-820568c1/posthog.js",
+  integrity: "sha384-mlms3VY4kG2oF3EPav/XSjMc9RV15Qxhni+yZXBW9u1DJO/x1h3arzjPIeFA3wWz"
 }
