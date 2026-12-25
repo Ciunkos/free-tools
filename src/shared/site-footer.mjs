@@ -26,6 +26,7 @@ export const FOOTER_GROUPS = [
   { id: 'work', title: P('Work with me', 'Współpraca'), hub: P('/hire-me', '/zatrudnij-mnie'), links: [
     L(P('Hire me', 'Zatrudnij mnie'), P('/hire-me', '/zatrudnij-mnie')),
     L(P('All services', 'Wszystkie usługi'), P('/services', '/uslugi')),
+    L(P('Shop: AI at a fixed price', 'Sklep: AI w stałej cenie'), P('/shop', '/sklep')),
     L(P('AI-built app rescue', 'Ratunek dla apki z AI'), P('/vibe-coding-rescue', '/ratunek-dla-apki')),
     L(P('AI engineer on contract', 'AI engineer na kontrakt'), P('/hire-ai-engineer-contract', '/zatrudnij-ai-engineera-na-kontrakt')),
     L(P('Senior for AI agencies', 'Senior dla agencji AI'), P('/hire-developer-for-ai-agencies', '/zatrudnij-programiste-dla-agencji-ai')),
