@@ -101,7 +101,7 @@ export const FOOTER_GROUPS = [
     L(P('Multi-tenant SaaS calculator', 'Kalkulator multi-tenant'), P('/multi-tenant-saas-calculator', '/kalkulator-multi-tenant')),
     L(P('Quoting time calculator', 'Kalkulator ofertowania'), P('/rfq-automation-calculator', '/kalkulator-ofertowania')),
     L(P('App store ready', 'Apka do sklepu'), P('/app-store-ready', '/apka-do-sklepu')),
-    L('Kalkulator B2B vs UoP 2026', '/kalkulator-b2b-vs-uop-2026')
+    L('Kalkulator B2B vs UoP', '/kalkulator-b2b-vs-uop')
   ] },
   { id: 'ai', title: P('AI and developers', 'AI i programiści'), hub: P('/skills', '/skille'), links: [
     L(P('Business idea validator', 'Walidator pomysłu na biznes'), P('/business-idea-validator', '/walidator-pomyslu-na-biznes')),
@@ -140,13 +140,13 @@ export const FOOTER_GROUPS = [
     L(P('IT job market in numbers', 'Rynek pracy IT w liczbach'), P('/job-finder-ai/it-job-market-poland', '/szukacz-pracy-ai/rynek-pracy-it')),
     L(P('IT job radar', 'Radar pracy IT'), P('/job-radar', '/radar-pracy-it')),
     L(P('Wrocław IT map', 'Mapa IT Wrocławia'), P('/job-radar/wroclaw-map', '/radar-pracy-it/mapa-wroclawia')),
-    L(P('B2B vs employment calculator (PL)', 'Kalkulator B2B vs UoP'), '/kalkulator-b2b-vs-uop-2026'),
+    L(P('B2B vs employment calculator (PL)', 'Kalkulator B2B vs UoP'), '/kalkulator-b2b-vs-uop'),
     L(P('Hiring from Poland', 'Programista z Polski'), P('/hire-software-developer-poland', '/zatrudnij-programiste-z-polski'))
   ] },
   { id: 'pl', title: P('In Polish', 'Po polsku'), hub: P('/korpo-tlumacz'), links: [
     L('Korpo Tłumacz', '/korpo-tlumacz'),
     L(P('Corporate Polish dictionary', 'Słownik korpomowy'), '/korpo-tlumacz/slownik'),
-    L('Kalkulator B2B vs UoP', '/kalkulator-b2b-vs-uop-2026'),
+    L('Kalkulator B2B vs UoP', '/kalkulator-b2b-vs-uop'),
     L('Wyrocznia', '/wyrocznia'),
     L('Migawki', '/migawki'),
     L('Memylib', '/memylib')
