@@ -35,6 +35,7 @@ export const FOOTER_GROUPS = [
     L(P('Security and compliance', 'Bezpieczeństwo i zgodność'), P('/hire-security-engineer', '/zatrudnij-specjaliste-bezpieczenstwa-aplikacji')),
     L(P('Company login for internal apps', 'Firmowe logowanie w apkach'), P('/hire-developer-company-login-internal-apps', '/zatrudnij-programiste-logowanie-firmowe')),
     L(P('KSeF integration', 'Integracja z KSeF'), P('/hire-ksef-integration-developer', '/zatrudnij-programiste-integracji-ksef')),
+    L(P('CRM integration', 'Integracja z CRM'), P('/hire-crm-integration-developer', '/zatrudnij-programiste-integracji-crm')),
     L(P('Quote automation', 'Automatyzacja ofert'), P('/hire-developer-quote-automation', '/zatrudnij-programiste-automatyzacja-ofert')),
     L(P('From company tool to SaaS', 'Z narzędzia firmy do SaaS'), P('/hire-developer-internal-tool-to-saas', '/zatrudnij-programiste-z-narzedzia-do-saas')),
     L(P('From MVP to product', 'Z MVP do produktu'), P('/hire-developer-mvp-to-product', '/zatrudnij-programiste-z-mvp-do-produktu')),
@@ -194,6 +195,7 @@ export const FOOTER_GROUPS = [
     L(P('How I work', 'Jak pracuję'), P('/how-i-work', '/jak-pracuje')),
     L(P('Security', 'Bezpieczeństwo'), P('/security', '/bezpieczenstwo')),
     L(P('Privacy', 'Prywatność'), P('/privacy', '/prywatnosc')),
+    L(P('Subprocessors', 'Podprocesorzy'), P('/subprocessors', '/podprocesorzy')),
     L(P('Terms', 'Regulamin'), P('/terms', '/regulamin')),
     L('Open source', P('/open-source', '/open-source-pl')),
     L(P('Trust center', 'Centrum zaufania'), P('/trust', '/zaufanie'))
