@@ -134,7 +134,8 @@ export const FOOTER_GROUPS = [
     L('React', P('/best-react-development-companies-in-poland', '/najlepsze-software-house-react-w-polsce')),
     L('TypeScript', P('/best-typescript-development-companies-in-poland', '/najlepsze-software-house-typescript-w-polsce')),
     L('JavaScript', P('/best-javascript-development-companies-in-poland', '/software-house-javascript')),
-    L(P('Software house finder', 'Wyszukiwarka software house’ów'), P('/software-house-finder', '/wyszukiwarka-software-house'))
+    L(P('Software house finder', 'Wyszukiwarka software house’ów'), P('/software-house-finder', '/wyszukiwarka-software-house')),
+    L(P('Software service map', 'Mapa usług IT'), P('/service-map', '/mapa-uslug'))
   ] },
   { id: 'jobs', title: P('IT job market', 'Rynek pracy IT'), hub: P('/job-radar', '/radar-pracy-it'), links: [
     L(P('Job Finder AI: offers from your CV', 'Szukacz pracy AI: oferty z CV'), P('/job-finder-ai', '/szukacz-pracy-ai')),
