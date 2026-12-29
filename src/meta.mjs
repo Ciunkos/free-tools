@@ -96,7 +96,7 @@ export const TOOLS = {
     layout: 'drop',
     slug: { en: 'send-files', pl: 'przeslij-pliki' },
     name: { en: 'Send files', pl: 'Prześlij pliki' },
-    pain: { en: 'Files and whole folders straight from one device to another with a link or QR code. Phone to computer, no upload, no size limit.', pl: 'Pliki i całe foldery prosto z jednego urządzenia na drugie przez link albo kod QR. Z telefonu na komputer, bez wysyłania na serwer i bez limitu.' },
+    pain: { en: 'Send files or a whole folder by link or QR code. Keep both tabs open until the transfer finishes.', pl: 'Wyślij pliki lub cały folder linkiem albo kodem QR. Zostaw obie karty otwarte do końca przesyłania.' },
     color: '#4f46e5',
     icon: { bg: '#4f46e5', d: "<path d='M21 3 2.5 10.2l7.3 3.1L13 21z'/><path d='M21 3 9.8 13.3'/>" },
     category: 'UtilitiesApplication',

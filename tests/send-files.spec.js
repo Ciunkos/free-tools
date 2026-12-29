@@ -703,8 +703,8 @@ test('a link opened in a tab that already shows the page joins the transfer (onl
 });
 
 for (const [path, lang, label, title, question] of [
-  ['/free-tools/send-files', 'en', 'Receive files', /send and receive files online/i, 'How do I receive files online?'],
-  ['/darmowe-narzedzia/przeslij-pliki', 'pl', 'Odbierz pliki', /wysyłaj i odbieraj pliki/i, 'Jak odebrać pliki przez internet?']
+  ['/free-tools/send-files', 'en', 'Receive files', /^send files online/i, 'How do I receive files online?'],
+  ['/darmowe-narzedzia/przeslij-pliki', 'pl', 'Odbierz pliki', /^wyślij pliki/i, 'Jak odebrać pliki przez internet?']
 ]) {
   test(`send and receive entry points work by keyboard and explain the transfer link in ${lang}`, async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 800 });
@@ -712,9 +712,16 @@ for (const [path, lang, label, title, question] of [
     await expect(page).toHaveTitle(title);
     const receive = page.getByRole('button', { name: label, exact: true });
     await expect(receive).toBeInViewport({ ratio: 1 });
-    await expect(page.locator('#sf-home label[for="sf-files"]').first()).toBeInViewport();
-    await expect(page.locator('#sf-home #sf-receive')).toHaveAccessibleDescription(/QR/);
-    await expect(page.locator('#sf-home')).toContainText(lang === 'pl' ? 'Masz już link' : 'Already have a link');
+    const send = page.locator('#sf-home label[for="sf-files"]').first();
+    await expect(send).toBeInViewport({ ratio: 1 });
+    await expect(receive).toHaveAccessibleDescription(/QR/);
+    await expect(receive).not.toHaveClass(/drop-btn/);
+    const primary = await send.boundingBox();
+    const secondary = await receive.boundingBox();
+    expect(primary.y + primary.height).toBeLessThan(secondary.y);
+    expect(primary.height).toBeGreaterThan(secondary.height);
+    await expect(page.locator('#sf-home > .sf-actions > .drop-btn:not(.drop-btn-alt)')).toHaveAttribute('for', 'sf-files');
+    await expect(page.locator('#sf-home .drop-big')).toHaveText(lang === 'pl' ? /^Prześlij pliki .*QR/ : /^Send files .*QR/);
     expect(await page.locator('#sf-receive').evaluate((node) => Boolean(node.compareDocumentPosition(document.querySelector('#sf-nearby')) & Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true);
     const graph = JSON.parse(await page.locator('script[type="application/ld+json"]').textContent())['@graph'];
     const faq = graph.find((node) => node['@type'] === 'FAQPage').mainEntity;
@@ -731,3 +738,16 @@ for (const [path, lang, label, title, question] of [
     await expect(receive).toBeVisible();
   });
 }
+
+test('shared transfer card explains the live send flow on every other tool and hub', () => {
+  const sitemap = readFileSync('public/free-tools/sitemap.xml', 'utf8');
+  const pages = [...sitemap.matchAll(/<loc>(.*?)<\/loc>/g)].map(m => new globalThis.URL(m[1]).pathname);
+  for (const path of pages) {
+    if (['/free-tools/send-files', '/darmowe-narzedzia/przeslij-pliki'].includes(path)) continue;
+    const html = readFileSync('public' + path + '.html', 'utf8');
+    const card = html.match(/data-to="send-files">([\s\S]*?)<\/a>/)?.[1] || '';
+    expect(card, path).toMatch(path.startsWith('/free-tools') ? /Send files .*QR code.*open/ : /Wyślij pliki .*QR.*otwarte/);
+    expect(card, path).not.toMatch(/no size limit|no upload|bez limitu|bez wysyłania/i);
+  }
+  expect(pages.length - 2).toBeGreaterThanOrEqual(82);
+});

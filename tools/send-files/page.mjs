@@ -10,25 +10,20 @@ export const ID = 'send-files';
 
 const C = {
   en: {
-    title: 'Send and Receive Files Online for Free by Link or QR Code',
-    ogTitle: 'Send and receive files between devices by link or QR code',
-    metaDescription: 'Send files and folders or receive files online without an account. Share a link or scan a QR code, preview the files and save them on your phone or computer.',
+    title: 'Send Files Online for Free by Link or QR Code | No Sign-Up',
+    ogTitle: 'Send files and folders by link or QR code',
+    metaDescription: 'Send files or a whole folder from your phone or computer for free. Share a link or scan a QR code. Keep both tabs open until the transfer finishes.',
     crumb: 'Send files',
-    h1: 'Send files or receive them online',
-    big: 'Which device has the files?',
-    lead: 'To send files, choose them on the device that has them. To receive files online, create a link on the device where you want to save them. Both browsers need to stay open until the transfer finishes.',
-    przemo: 'I built this to move a folder of projects to a new laptop. For a screenshot from my phone, I start on the laptop, choose **Receive files** and scan the QR code with my phone.',
+    kicker: 'Free · No account needed',
+    h1: 'Send files by link or QR code',
+    lead: 'Choose files or a folder and share the link. Moving photos to your own phone? Scan the QR code with its camera. Keep both tabs open until the transfer finishes.',
+    przemo: 'I built this to move my projects folder to a new laptop. Now I use it for small things too, like sending a screenshot from my phone to my computer.',
     more: 'How it works ↓',
     ui: {
       dropHere: 'Drop to send', chooseFiles: 'Choose files', chooseFolder: 'Choose a folder',
-      hint: 'or drop them anywhere, or paste a screenshot', hintTouch: 'Photos, videos, any files',
+      hint: 'Drop files anywhere or paste a screenshot', hintTouch: 'Photos, videos, any files',
       receive: 'Receive files', manual: 'Connect using manual codes',
-      here: 'On this device',
-      there: 'On another device',
-      sendHint: 'Choose files here and share the link.',
       receiveHint: 'Get a link or QR code for the sender. Review the files here before saving.',
-      already: 'Already have a link?',
-      openIt: 'Open it in your browser. Keep both tabs open until the transfer finishes.',
       clutter: 'Skip system files (.DS_Store, Thumbs.db)',
       openOther: 'Open this on the other device', openOtherReceive: 'Send files to this device',
       openSub: 'Scan the code with the other device’s camera, or send yourself the link.',
@@ -135,25 +130,20 @@ const C = {
     ]
   },
   pl: {
-    title: 'Wysyłaj i odbieraj pliki za darmo przez link lub kod QR',
-    ogTitle: 'Przesyłanie plików między urządzeniami przez link lub kod QR',
-    metaDescription: 'Wyślij plik linkiem lub odbierz zdjęcia z telefonu na komputerze. Zeskanuj kod QR, sprawdź listę plików i zapisz wybrane. Za darmo i bez konta.',
+    title: 'Wyślij pliki linkiem lub kodem QR za darmo, bez konta',
+    ogTitle: 'Wyślij pliki i foldery linkiem lub kodem QR',
+    metaDescription: 'Wyślij zdjęcia, filmy lub cały folder z telefonu albo komputera. Udostępnij link lub zeskanuj kod QR. Przesyłaj pliki za darmo, bez konta.',
     crumb: 'Prześlij pliki',
-    h1: 'Prześlij pliki lub odbierz je online',
-    big: 'Gdzie są pliki?',
-    lead: 'Jeśli masz pliki na tym urządzeniu, wybierz je i udostępnij link. Jeśli chcesz je tutaj zapisać, wybierz **Odbierz pliki**. Obie strony muszą pozostać otwarte do końca przesyłania.',
-    przemo: 'Zrobiłem to narzędzie, żeby przenieść folder z projektami na nowy laptop. Kiedy potrzebuję zrzutu ekranu z telefonu, wybieram na laptopie **Odbierz pliki** i skanuję kod QR telefonem.',
+    kicker: 'Za darmo · Bez konta',
+    h1: 'Prześlij pliki linkiem lub kodem QR',
+    lead: 'Wybierz pliki lub folder i wyślij link odbiorcy. Chcesz przenieść zdjęcia na swój telefon? Zeskanuj nim kod QR. Zostaw obie karty otwarte do końca przesyłania.',
+    przemo: 'Zrobiłem to narzędzie, żeby przenieść folder z projektami na nowy laptop. Teraz przydaje mi się też do drobiazgów, choćby do przesłania zrzutu ekranu z telefonu na komputer.',
     more: 'Jak to działa ↓',
     ui: {
       dropHere: 'Upuść, żeby wysłać', chooseFiles: 'Wybierz pliki', chooseFolder: 'Wybierz folder',
-      hint: 'albo upuść je w dowolnym miejscu lub wklej zrzut ekranu', hintTouch: 'Zdjęcia, filmy, dowolne pliki',
+      hint: 'Upuść pliki tutaj lub wklej zrzut ekranu', hintTouch: 'Zdjęcia, filmy, dowolne pliki',
       receive: 'Odbierz pliki', manual: 'Połącz urządzenia ręcznie',
-      here: 'Na tym urządzeniu',
-      there: 'Na innym urządzeniu',
-      sendHint: 'Wybierz pliki i udostępnij link do nich.',
       receiveHint: 'Utwórz link lub kod QR dla nadawcy. Tutaj sprawdzisz pliki przed zapisem.',
-      already: 'Masz już link?',
-      openIt: 'Otwórz go w przeglądarce. Zostaw obie karty otwarte do końca przesyłania.',
       clutter: 'Pomiń pliki systemowe (.DS_Store, Thumbs.db)',
       openOther: 'Otwórz to na drugim urządzeniu', openOtherReceive: 'Wyślij pliki na to urządzenie',
       openSub: 'Zeskanuj kod aparatem drugiego urządzenia albo wyślij sobie link.',
@@ -269,7 +259,7 @@ export const COPY = C;
 function surface(lang, T, U, paths) {
   const inny = innyLang(lang);
   return `${i18nScript({ lang, ...U })}
-<section class="drop sf" id="sf" data-state="home" data-drop-text="${esc(U.dropHere)}" aria-labelledby="drop-h">
+<section class="drop sf" id="sf" data-state="home" data-drop-text="${esc(U.dropHere)}" aria-label="${esc(T.crumb)}">
   <div class="sf-invite" id="sf-invite" role="alertdialog" aria-labelledby="sf-invite-h" aria-describedby="sf-invite-p" hidden>
     <div class="sf-invite-icon" id="sf-invite-icon" aria-hidden="true"></div>
     <div class="sf-invite-body"><p class="sf-invite-h" id="sf-invite-h"></p><p class="sf-invite-p" id="sf-invite-p"></p><p class="sf-invite-d" id="sf-invite-d"></p></div>
@@ -277,26 +267,16 @@ function surface(lang, T, U, paths) {
   </div>
   <div class="drop-top"><a href="/${HUB[lang]}" class="drop-crumb">ciunkos.com<span aria-hidden="true"> / </span>${esc(HUB_NAME[lang])}</a><a class="drop-lang" href="/${paths[inny]}" hreflang="${inny}" lang="${inny}" data-track="lang_switched" data-to="${inny}">${inny === 'pl' ? 'Polski' : 'English'}</a></div>
   <div class="drop-center sf-center">
-    <h1 class="drop-h" id="drop-h">${esc(T.h1)}</h1>
+    <p class="drop-h">${esc(T.kicker)}</p>
     <div class="sf-home" id="sf-home">
-      <p class="drop-big">${esc(T.big)}</p>
-      <div class="sf-directions">
-        <section class="sf-direction" aria-labelledby="sf-here">
-          <h2 id="sf-here">${esc(U.here)}</h2>
-          <p>${esc(U.sendHint)}</p>
-          <div class="sf-actions">
-            <label class="drop-btn" for="sf-files">${GLYPH.files}<span>${esc(U.chooseFiles)}</span></label><input type="file" id="sf-files" class="sr" multiple>
-            <label class="drop-btn drop-btn-alt sf-folder-btn" for="sf-folder">${GLYPH.folder}<span>${esc(U.chooseFolder)}</span></label><input type="file" id="sf-folder" class="sr" webkitdirectory aria-label="${esc(U.chooseFolder)}">
-          </div>
-          <p class="drop-hint sf-hint">${esc(U.hint)}</p>
-        </section>
-        <section class="sf-direction" aria-labelledby="sf-there">
-          <h2 id="sf-there">${esc(U.there)}</h2>
-          <p id="sf-receive-hint">${esc(U.receiveHint)}</p>
-          <button type="button" class="drop-btn" id="sf-receive" aria-describedby="sf-receive-hint">${GLYPH.download}<span>${esc(U.receive)}</span></button>
-        </section>
+      <h1 class="drop-big" id="drop-h">${esc(T.h1)}</h1>
+      <div class="sf-actions">
+        <label class="drop-btn" for="sf-files">${GLYPH.files}<span>${esc(U.chooseFiles)}</span></label><input type="file" id="sf-files" class="sr" multiple>
+        <label class="drop-btn drop-btn-alt sf-folder-btn" for="sf-folder">${GLYPH.folder}<span>${esc(U.chooseFolder)}</span></label><input type="file" id="sf-folder" class="sr" webkitdirectory aria-label="${esc(U.chooseFolder)}">
       </div>
-      <p class="sf-existing"><strong>${esc(U.already)}</strong> ${esc(U.openIt)}</p>
+      <p class="drop-hint sf-hint">${esc(U.hint)}</p>
+      <button type="button" class="sf-chip" id="sf-receive" aria-describedby="sf-receive-hint">${GLYPH.download}<span>${esc(U.receive)}</span></button>
+      <span class="sr" id="sf-receive-hint">${esc(U.receiveHint)}</span>
       <div class="sf-nearby" id="sf-nearby" hidden>
         <h2 class="sf-near-h"><span id="sf-near-h">${esc(U.nearbyH)}</span> <span class="sf-near-sub" id="sf-near-sub">${esc(U.nearbyTap)}</span></h2>
         <ul class="sf-near-list" id="sf-near-list" aria-label="${esc(U.nearbyH)}"></ul>
