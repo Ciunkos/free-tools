@@ -166,6 +166,10 @@ export const FOOTER_GROUPS = [
   ] },
   { id: 'tv', title: P('Calm scenes for your TV', 'Sceny na telewizor'), hub: P('/watch', '/ogladaj'), links: [
     L(P('All TV scenes', 'Wszystkie sceny'), P('/watch', '/ogladaj')),
+    L(P('A scene for every day of the year', 'Kalendarz nietypowych świąt'), P('/watch/calendar', '/ogladaj/kalendarz')),
+    L(P('Calm scenes', 'Sceny na spokojny wieczór'), P('/watch/mood-calm', '/ogladaj/nastroj-spokoj')),
+    L(P('Happy scenes', 'Sceny na dobry humor'), P('/watch/mood-happy', '/ogladaj/nastroj-radosc')),
+    L(P('Romantic scenes for two', 'Sceny na romantyczny wieczór'), P('/watch/mood-in-love', '/ogladaj/nastroj-milosc')),
     L(P('Fireplace for your TV', 'Kominek na telewizor'), P('/watch/fireplace', '/ogladaj/kominek')),
     L(P('Fireplace with carols', 'Kominek z kolędami'), P('/watch/christmas-fireplace', '/ogladaj/kominek-swiateczny-z-koledami')),
     L(P('Christmas scenes', 'Sceny na święta'), P('/watch/christmas', '/ogladaj/swieta')),
@@ -179,6 +183,8 @@ export const FOOTER_GROUPS = [
     L(P('Jazz café in the rain', 'Kawiarnia z jazzem'), P('/watch/coffee-shop-ambience', '/ogladaj/kawiarnia-jazz')),
     L(P('Aquarium for kids', 'Akwarium dla dzieci'), P('/watch/aquarium-for-kids', '/ogladaj/akwarium-dla-dzieci')),
     L(P('Coral reef for kids', 'Rafa koralowa dla dzieci'), P('/watch/coral-reef-for-kids', '/ogladaj/rafa-koralowa-dla-dzieci')),
+    L(P('Canyon at sunrise', 'Wschód słońca nad kanionem'), P('/watch/canyon-sunrise', '/ogladaj/wschod-slonca-nad-kanionem')),
+    L(P('Water lily pond', 'Lilie wodne na stawie'), P('/watch/water-lily-pond', '/ogladaj/lilie-wodne-na-stawie')),
     L(P('Winter art for your TV', 'Zimowy obraz na telewizor'), P('/watch/winter-tv-art', '/ogladaj/zimowy-obraz')),
     L(P('How to put a fireplace on a TV', 'Jak włączyć kominek na telewizorze'), P('/watch/how-to-put-a-fireplace-on-tv', '/ogladaj/jak-wlaczyc-kominek-na-telewizorze'))
   ] },
