@@ -25,19 +25,20 @@ const videoFiles = () => VIDEOS.map((v) => ({ ...v, bytes: statSync('public/free
 
 const C = {
   en: {
-    title: 'White Screen Online with a 5-Color Dead Pixel Test',
-    ogTitle: 'White screen and five-color monitor test',
-    metaDescription: 'Open a pure white screen, test for dead pixels on five solid colors, or download a white background in Full HD or 4K. Press F for full screen and Esc to exit.',
+    title: 'White Screen Online – Full Screen or Blank White Page',
+    ogTitle: 'Open a blank white page or check your monitor full screen',
+    metaDescription: 'Open a blank white page with no controls, or press F for a full white screen. Check your monitor for streaks after cleaning and test pixels on five colors.',
     crumb: 'White screen',
-    h1: 'White screen and dead pixel test',
-    lead: 'Press **F** for a full white screen or **Esc** to leave. For a dark speck that stays put, try the five-color test below. You can also download a plain white PNG or a ten-hour MP4.',
+    h1: 'White screen for checking your monitor',
+    lead: 'Press **F** to fill the display. To keep your browser tabs in view, choose **Blank white page**. Move the pointer across the page and the controls stay hidden. Click anywhere or press **Esc** to return.',
     przemo: 'I was cleaning my monitor with screen wipes and kept missing the streaks. On a dark desktop you can’t see them. On white, every smear and speck shows. I typed “totally white screen” into Google and got pages buried under cookie banners, share buttons and ads.\n\nSo I built the page I wanted. It is white the moment it opens, one click makes it full screen, and Esc takes you back. Bookmark it, and send it to your parents next time they ask how to clean the TV.',
+    blank: 'Blank white page', back: 'Click or tap to return', check: 'Check for streaks',
     stage: 'White screen', controls: 'White screen controls', fs: 'Full screen', fsExit: 'Exit full screen',
-    hint: 'Click anywhere or press <kbd>F</kbd> for full screen. <kbd>Esc</kbd> exits.', hintTouch: 'Tap the white area or the button for full screen.', shade: 'Shade', download: 'Download image', more: 'Pixel test and downloads',
+    hint: 'Click the white area or press <kbd>F</kbd> for full screen. Press <kbd>Esc</kbd> to exit.', hintTouch: 'Tap the white area or the button for full screen.', shade: 'Shade', download: 'Download image', more: 'Pixel test and downloads',
     toastDesk: 'Press Esc or double-click to exit', toastTouch: 'Tap the screen, then Exit full screen',
     iosTip: 'On iPhone, Safari keeps a thin bar at the edges. For true edge-to-edge white, tap Share, then Add to Home Screen, and open it from there.',
-    howH: 'How to clean your screen and actually see the dirt',
-    howIntro: 'Clean with the screen off, inspect with the screen white. Six steps, about five minutes.',
+    howH: 'How to check a monitor for streaks after cleaning',
+    howIntro: 'Wipe the screen while it’s off. Once it’s dry, turn it on and look across the white background from two angles. A wide grey patch is easier to see from the side.',
     howTotal: 'PT5M',
     steps: [
       ['Turn the screen off and let it cool', 'A warm panel dries the liquid too fast and leaves streaks. A dark screen also stops you from clicking things while you wipe.'],
@@ -45,7 +46,7 @@ const C = {
       ['Wipe with a screen wipe or a barely damp cloth', 'Use a wipe made for screens, or a microfibre cloth lightly damp with distilled water. Never spray liquid onto the screen, and skip household glass cleaner, ammonia and strong alcohol on coated or matte screens.'],
       ['Buff it dry', 'Go over it with a second, dry microfibre cloth in straight lines, top to bottom.'],
       ['Turn the screen on and open the white screen', 'Raise brightness, press Full screen, and look at the screen from an angle and from a step back. Leftover smears show up as grey or rainbow patches, dust as tiny dark dots.'],
-      ['Spot-clean and check again', 'Touch up only what you see, buff, and look once more. Press Esc when it is spotless.']
+      ['Spot-clean and check again', 'Press Esc and turn the monitor off before wiping any remaining spots. Once dry, check again on white.']
     ],
     usesH: 'What people use a white screen for',
     uses: [
@@ -79,6 +80,7 @@ const C = {
       ['Keeps the screen awake', 'Yes, in most browsers', 'No', 'Yes']
     ],
     faq: [
+      { q: 'How do I open a blank white page without going full screen?', a: 'Choose **Blank white page**. The tab turns pure white (#FFFFFF) even if you were using a warmer shade. The browser toolbar stays visible. Click, tap or press **Esc** to bring back your previous shade and controls.' },
       pixelFaq('en'),
       { q: 'How do I make my whole screen white?', a: 'Open this page and press **Full screen** (or the **F** key, or click anywhere on the white area). The browser hides its tabs and bars and the whole display turns white. Press **Esc** to go back.' },
       { q: 'How do I exit the white screen?', a: 'Press **Esc** on a keyboard, or double-click. On a phone or tablet, tap the screen once to bring back the controls, then tap **Exit full screen**.' },
@@ -95,19 +97,20 @@ const C = {
     ]
   },
   pl: {
-    title: 'Biały ekran online i test martwych pikseli w 5 kolorach',
-    ogTitle: 'Biały ekran i test monitora na pięciu kolorach',
-    metaDescription: 'Włącz białe tło na cały ekran telefonu lub monitora. Sprawdź martwe piksele na pięciu kolorach albo pobierz biały obraz PNG w Full HD lub 4K.',
+    title: 'Biały ekran online – pełny ekran lub biała strona w karcie',
+    ogTitle: 'Biały ekran do sprawdzania smug i martwych pikseli',
+    metaDescription: 'Włącz biały ekran klawiszem F lub otwórz białą stronę bez przycisków w karcie. Sprawdź smugi po czyszczeniu monitora i przetestuj piksele na pięciu kolorach.',
     crumb: 'Biały ekran',
-    h1: 'Biały ekran online i test martwych pikseli',
-    lead: 'Naciśnij **F** lub stuknij w białe pole, żeby wypełnić ekran. Widzisz ciemną kropkę? Sprawdź ją na pięciu kolorach. Niżej pobierzesz też białe tło PNG i dziesięciogodzinny film MP4.',
+    h1: 'Biały ekran do sprawdzania monitora',
+    lead: 'Naciśnij **F**, żeby wypełnić cały ekran bielą. Wolisz widzieć karty przeglądarki? Wybierz **Biała strona**. Przyciski pozostaną ukryte nawet przy ruchu myszy. Kliknij w dowolnym miejscu lub naciśnij **Esc**, żeby wrócić.',
     przemo: 'Czyściłem monitor nawilżanymi chusteczkami do ekranów i ciągle przegapiałem smugi. Na ciemnej tapecie ich nie widać, na białym tle wychodzi każdy zaciek i pyłek. Wpisałem w Google „totally white screen” i dostałem strony zawalone banerami cookies, przyciskami do udostępniania i reklamami.\n\nZrobiłem więc stronę, jakiej sam chciałem. Jest biała od razu po otwarciu, jedno kliknięcie daje pełny ekran, a Esc wraca. Dodaj ją do zakładek i wyślij rodzicom, gdy następnym razem zapytają, jak wyczyścić telewizor.',
+    blank: 'Biała strona', back: 'Kliknij lub stuknij, żeby wrócić', check: 'Sprawdź smugi',
     stage: 'Biały ekran', controls: 'Sterowanie białym ekranem', fs: 'Pełny ekran', fsExit: 'Zamknij pełny ekran',
-    hint: 'Kliknij w dowolnym miejscu albo naciśnij <kbd>F</kbd>, żeby włączyć pełny ekran. <kbd>Esc</kbd> wychodzi.', hintTouch: 'Stuknij w białe pole albo w przycisk, żeby włączyć pełny ekran.', shade: 'Odcień', download: 'Pobierz obraz', more: 'Test pikseli i pliki',
+    hint: 'Kliknij białe tło lub naciśnij <kbd>F</kbd>, żeby włączyć pełny ekran. Wróć klawiszem <kbd>Esc</kbd>.', hintTouch: 'Stuknij w białe pole albo w przycisk, żeby włączyć pełny ekran.', shade: 'Odcień', download: 'Pobierz obraz', more: 'Test pikseli i pliki',
     toastDesk: 'Esc albo podwójne kliknięcie, żeby wyjść', toastTouch: 'Dotknij ekranu, potem Zamknij pełny ekran',
     iosTip: 'Na iPhonie Safari zostawia cienki pasek przy krawędziach. Żeby biel była od krawędzi do krawędzi, stuknij Udostępnij, potem Do ekranu początkowego, i otwórz stronę stamtąd.',
-    howH: 'Jak wyczyścić ekran i naprawdę zobaczyć brud',
-    howIntro: 'Czyść przy wyłączonym ekranie, sprawdzaj na białym. Sześć kroków, około pięciu minut.',
+    howH: 'Jak sprawdzić, czy na monitorze zostały smugi po czyszczeniu?',
+    howIntro: 'Czyść wyłączony monitor. Gdy wyschnie, włącz go i spójrz na białe tło na wprost, a potem z boku. Pod kątem łatwiej dostrzec szerokie, szare smugi.',
     howTotal: 'PT5M',
     steps: [
       ['Wyłącz ekran i poczekaj, aż ostygnie', 'Na ciepłej matrycy płyn schnie za szybko i zostawia smugi. Wyłączony ekran nie kliknie też niczego, gdy go przecierasz.'],
@@ -115,7 +118,7 @@ const C = {
       ['Przetrzyj chusteczką do ekranów albo lekko wilgotną ściereczką', 'Użyj chusteczki przeznaczonej do ekranów albo mikrofibry lekko zwilżonej wodą destylowaną. Nigdy nie pryskaj płynem na ekran i nie używaj płynu do szyb, amoniaku ani mocnego alkoholu na ekranach matowych i z powłoką.'],
       ['Wypoleruj do sucha', 'Przejedź drugą, suchą ściereczką z mikrofibry prostymi ruchami, z góry na dół.'],
       ['Włącz ekran i otwórz biały ekran', 'Podkręć jasność, naciśnij Pełny ekran i popatrz na ekran pod kątem i z kroku wstecz. Resztki smug wyglądają jak szare albo tęczowe plamy, kurz jak drobne ciemne kropki.'],
-      ['Popraw punktowo i sprawdź jeszcze raz', 'Przetrzyj tylko to, co widzisz, wypoleruj i spójrz jeszcze raz. Esc, gdy jest czysto.']
+      ['Popraw punktowo i sprawdź jeszcze raz', 'Naciśnij Esc i wyłącz monitor przed ponownym przetarciem smug. Gdy ekran wyschnie, sprawdź go jeszcze raz na białym tle.']
     ],
     usesH: 'Do czego ludzie używają białego ekranu',
     uses: [
@@ -149,6 +152,7 @@ const C = {
       ['Ekran nie gaśnie', 'Tak, w większości przeglądarek', 'Nie', 'Tak']
     ],
     faq: [
+      { q: 'Jak otworzyć białą stronę bez włączania pełnego ekranu?', a: 'Wybierz **Biała strona**. W karcie zobaczysz czystą biel (#FFFFFF), nawet jeśli wcześniej wybrany był cieplejszy odcień. Pasek przeglądarki zostanie na miejscu. Kliknij, stuknij lub naciśnij **Esc**, żeby przywrócić poprzedni odcień i przyciski.' },
       pixelFaq('pl'),
       { q: 'Jak zrobić cały ekran na biało?', a: 'Otwórz tę stronę i naciśnij **Pełny ekran** (albo klawisz **F**, albo kliknij w dowolnym miejscu białego pola). Przeglądarka schowa karty i paski, a cały ekran zrobi się biały. **Esc** wraca.' },
       { q: 'Jak wyjść z białego ekranu?', a: 'Naciśnij **Esc** na klawiaturze albo kliknij dwukrotnie. Na telefonie lub tablecie dotknij ekranu, żeby pokazać przyciski, i stuknij **Zamknij pełny ekran**.' },
@@ -182,11 +186,18 @@ function surface(lang, T, paths) {
       <div class="tints" role="radiogroup" aria-label="${esc(T.shade)}">${TINTS.map((t, i) => `<button type="button" role="radio" class="tint" data-tint="${t.id}" aria-checked="${i === 0}" aria-label="${esc(t[lang])}" title="${esc(t[lang])} (${i + 1})" style="--c:${t.hex}"></button>`).join('')}</div>
       <a class="dock-dl" href="#download" data-track="dock_download_clicked">${ICON_DL}<span>${esc(T.download)}</span></a>
     </div>
+    <div class="blank-option" hidden>
+      <button type="button" id="blank-open" aria-haspopup="dialog" aria-describedby="blank-help" data-track="blank_page_opened">${esc(T.blank)}</button>
+      <span id="blank-help">${esc(T.back)}</span>
+    </div>
   </div>
   <a class="stage-more ui" href="#pixel-test">${esc(T.more)} <span aria-hidden="true">↓</span></a>
   ${pixelControls(lang)}
   <p class="stage-toast" id="stage-toast" role="status" aria-live="polite" data-desk="${esc(T.toastDesk)}" data-touch="${esc(T.toastTouch)}" data-ios="${esc(T.iosTip)}"></p>
-</section>`;
+</section>
+<dialog id="blank-page" aria-label="${esc(T.blank)}">
+  <button type="button" aria-label="${esc(T.back)}"></button>
+</dialog>`;
 }
 
 function body(lang, T) {
@@ -195,6 +206,7 @@ function body(lang, T) {
   const groups = [...new Set(PRESETS.map((p) => p.group))];
   const prebuilt = PRESETS.filter((p) => p.prebuilt);
   return `
+<p class="screen-links"><a href="#how">${esc(T.check)}</a> · <a href="#pixel-test">${esc(lang === 'en' ? 'Dead pixel test' : 'Test martwych pikseli')}</a> · <a href="#download">${esc(T.download)}</a></p>
 ${pixelGuide(lang)}
 <section aria-labelledby="how"><h2 id="how">${esc(T.howH)}</h2>
   <p>${esc(T.howIntro)}</p>

@@ -322,6 +322,39 @@ test('white screen: pixel guide links work with or without JavaScript', async ({
   }
 });
 
+for (const [path, name, topic] of [
+  ['/free-tools/white-screen', 'Blank white page', /white page/i],
+  ['/darmowe-narzedzia/bialy-ekran', 'Biała strona', /białą stronę/i]
+]) {
+  test('white screen: a blank tab hides controls until dismissed and restores the shade on ' + path, async ({ page }) => {
+    await page.goto(path + '#warm');
+    const opener = page.getByRole('button', { name, exact: true });
+    const panel = page.getByRole('dialog', { name });
+    await expect(opener).toBeInViewport({ ratio: 1, timeout: 2000 });
+    await opener.press('Enter');
+    await expect(panel).toBeVisible();
+    await page.mouse.move(20, 20);
+    await page.keyboard.press('f');
+    await page.keyboard.press('3');
+    await expect(panel.getByRole('button')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+    expect(await panel.getByRole('button').boundingBox()).toEqual({ x: 0, y: 0, ...page.viewportSize() });
+    await page.keyboard.press('Escape');
+    await expect(panel).toBeHidden();
+    await expect(opener).toBeFocused();
+    await expect(page.locator('#stage')).toHaveAttribute('data-tint', 'warm');
+    await expect(page).toHaveURL(/#warm$/);
+    expect(await page.evaluate(() => !!document.fullscreenElement)).toBe(false);
+    await opener.click();
+    await panel.getByRole('button').click();
+    await expect(panel).toBeHidden();
+    const question = page.locator('summary').filter({ hasText: topic }).first();
+    await expect(question).toBeVisible();
+    const graph = JSON.parse(await page.locator('script[type="application/ld+json"]').textContent())['@graph'];
+    const faq = graph.find(node => node['@type'] === 'FAQPage').mainEntity;
+    expect(faq.find(item => topic.test(item.name)).name).toEqual(await question.innerText());
+  });
+}
+
 test.describe('white screen without JavaScript', () => {
   test.use({ javaScriptEnabled: false });
   test('the guide and downloads remain accessible without inactive test controls', async ({ page }) => {
@@ -329,6 +362,7 @@ test.describe('white screen without JavaScript', () => {
     await expect(page.locator('#pixel-test figure')).toBeVisible();
     await expect(page.locator('[data-pixel-start]')).toBeHidden({ timeout: 1000 });
     await expect(page.locator('[data-pixel-copy]')).toBeHidden();
+    await expect(page.locator('#blank-open')).toBeHidden();
     await page.locator('#pixel-test a[href="#download"]').click();
     await expect(page.locator('#download')).toBeInViewport();
   });

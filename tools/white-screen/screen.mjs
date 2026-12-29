@@ -95,9 +95,21 @@ stage.addEventListener('dblclick', (e) => {
 fsBtn.addEventListener('click', () => toggle('button'));
 for (const a of document.querySelectorAll('[data-fs-jump]')) a.addEventListener('click', (e) => { e.preventDefault(); enter('steps'); });
 
+/* A blank tab leaves the browser chrome and the user's shade untouched. */
+const blank = $('#blank-page');
+if (typeof blank?.showModal === 'function') {
+  $('.blank-option').hidden = false;
+  $('#blank-open').addEventListener('click', () => {
+    clearTimeout(idleTimer);
+    blank.showModal();
+  });
+  blank.querySelector('button').addEventListener('click', () => blank.close());
+  blank.addEventListener('close', () => activity());
+}
+
 /* ---------- Keyboard ---------- */
 document.addEventListener('keydown', (e) => {
-  if (e.metaKey || e.ctrlKey || e.altKey || (e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable]'))) return;
+  if (blank?.open || e.metaKey || e.ctrlKey || e.altKey || (e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable]'))) return;
   if (testing()) {
     if (e.key === 'Escape') { e.preventDefault(); exit(); }
     else if (['ArrowLeft', 'ArrowRight'].includes(e.key)) {
