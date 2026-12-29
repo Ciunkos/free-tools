@@ -6,6 +6,8 @@ import { shell, faqLd, webApp, i18nScript } from '../../src/shell.mjs';
 import { FORMATS, TARGETS, fmtName } from './formats.mjs';
 import { PAIRS, PAIR, GROUPS } from './pairs.mjs';
 
+import { directory, formatGuide } from '../../src/converter-directory.mjs';
+
 export const ID = 'converter';
 /* English article as format names are read aloud: an MP3, an SVG, a MOV, a HEIC. */
 const AN = new Set(['MP3', 'MP4', 'MKV', 'M4A', 'AVIF', 'SVG', 'OGG', 'AAC']);
@@ -102,7 +104,7 @@ function surface(lang, U, { from, to, h1, big, paths }) {
     <p class="drop-big" id="drop-big">${esc(big)}</p>
     <div class="drop-idle" id="idle">
       <label class="drop-btn" for="file">${UPLOAD}<span>${esc(U.choose)}</span></label><input type="file" id="file" class="sr" multiple accept="${ACCEPT}">
-      <p class="drop-hint">${esc(U.hint)}</p>
+      <p class="drop-hint">${esc(U.hint)}</p>${from ? '' : `<a href="#formats">${esc(directory[lang].jump)} ↓</a>`}
     </div>
     <div class="drop-pick" id="pick-target" hidden><p>${esc(U.pickTarget)}</p><div class="drop-targets" id="targets"></div></div>
     <ul class="jobs" id="jobs" aria-live="polite"></ul>
@@ -149,8 +151,8 @@ function dirBody(lang, U) {
 }
 
 export function render({ lang, wersja, updated, pair }) {
-  const U = UI[lang];
   const p = pair ? PAIR[pair] : null;
+  const U = p ? UI[lang] : { ...UI[lang], ...directory[lang], notes: undefined };
   const path = p ? { en: pairPath(p, 'en'), pl: pairPath(p, 'pl') } : { en: sciezka(ID, 'en'), pl: sciezka(ID, 'pl') };
   const url = BAZA + '/' + path[lang];
   const f = p && fmtName(p.from, lang), t = p && fmtName(p.to, lang);
@@ -163,14 +165,14 @@ export function render({ lang, wersja, updated, pair }) {
     { '@context': 'https://schema.org', '@type': 'WebPage', '@id': url, url, name: C.title, description: C.metaDescription, inLanguage: lang, mainEntity: { '@id': url + '#app' } },
     app,
     ...(p ? [{ '@context': 'https://schema.org', '@type': 'HowTo', '@id': url + '#how', name: U.howH(f, t), inLanguage: lang, tool: { '@type': 'HowToTool', name: C.h1, url }, step: U.steps(f, t).map(([name, text], i) => ({ '@type': 'HowToStep', position: i + 1, name, text, url: url + '#how' })) }] : []),
-    faqLd(faq)
+    faqLd(p ? faq : [...Object.values(directory[lang].notes).map(([q, a]) => ({ q, a })), ...faq])
   ];
   const paths = { ...path, hub: lang === 'pl' ? HUB.pl : HUB.en };
   const og = p ? `pair-${p.from}-${p.to}` : ID;
   return shell({
     id: ID, layout: 'drop', lang, wersja, path, C, ld, updated, ogId: og,
     surface: surface(lang, U, { from: p ? p.from : null, to: p ? p.to : null, h1: C.h1, big: p ? U.big(f, t) : U.dirBig, paths }),
-    body: p ? pairBody(lang, U, p) : dirBody(lang, U),
+    body: p ? pairBody(lang, U, p) : formatGuide(lang) + dirBody(lang, U),
     styles: ['converter/style.css'], scripts: ['converter/app.mjs'], themeColor: TOOLS[ID].icon.bg
   });
 }
