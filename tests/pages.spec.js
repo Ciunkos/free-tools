@@ -333,3 +333,24 @@ test.describe('white screen without JavaScript', () => {
     await expect(page.locator('#download')).toBeInViewport();
   });
 });
+
+for (const [slug, lang] of [['/free-tools/character-counter', 'en'], ['/darmowe-narzedzia/licznik-znakow', 'pl']]) {
+  test('character limit counts spaces and whole symbols without cutting text ' + lang, async ({ page }) => {
+    await page.goto(slug);
+    const input = page.locator('#cc-in'), goal = page.locator('#cc-goal'), left = page.locator('#cc-balance');
+    const text = 'x'.repeat(298) + ' 🇵🇱\n';
+    await input.fill(text);
+    await goal.selectOption('300');
+    await expect(left).toHaveText(lang === 'pl' ? 'O 1 za dużo' : '1 over');
+    await page.locator('#cc-ignore').check();
+    await expect(left).toHaveText(lang === 'pl' ? 'Zostało 1' : '1 left');
+    await input.fill(text + 'a\u0328');
+    await expect(left).toHaveText(lang === 'pl' ? 'Dokładnie w limicie' : 'Exactly at the limit');
+    await goal.selectOption('600');
+    await expect(input).toHaveValue(text + 'a\u0328');
+    await page.locator('#cc-clear').click();
+    await expect(left).toHaveText(lang === 'pl' ? 'Zostało 600' : '600 left');
+    await goal.selectOption('');
+    await expect(left).toBeHidden();
+  });
+}

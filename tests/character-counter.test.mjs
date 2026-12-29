@@ -65,3 +65,20 @@ test('limits have counters and top words skip stop words', () => {
   assert.deepEqual(topWords(t, 2), [['clean', 3], ['screen', 2]]);
   assert.deepEqual(topWords('Kot i kot oraz Kot.', 1, 'pl'), [['kot', 3]]);
 });
+
+for (const lang of ['en', 'pl']) {
+  test('the published example and limit estimates use the live counting rules in ' + lang, async () => {
+    const { render } = await import('../tools/character-counter/page.mjs');
+    const html = render({ lang, wersja: 'test', updated: '2026-12-29' });
+    const text = html.match(/<p id="cc-example">([^<]+)<\/p>/)?.[1];
+    assert.ok(text, 'the 300-character example is readable before scripts load');
+    const result = stats(text, lang);
+    assert.equal(result.chars, 300);
+    assert.ok(html.includes(lang === 'pl' ? 'Bez spacji: ' + result.noSpaces : 'Without spaces: ' + result.noSpaces));
+    for (const limit of [300, 350, 512, 600, 1000, 1800]) {
+      assert.ok(html.includes('<option value="' + limit + '">'));
+      assert.ok(html.includes('<th scope="row">' + limit + '</th><td>' + Math.round(limit * result.words / result.chars) + '</td>'));
+    }
+    assert.ok(html.includes('https://www.unicode.org/reports/tr29/'));
+  });
+}

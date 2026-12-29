@@ -10,10 +10,22 @@ const KEY = 'ft_cc_text';
 const n = (x) => fmt(x, lang);
 const dur = (sec) => (sec >= 60 ? U.minS.replace('{m}', Math.floor(sec / 60)).replace('{s}', sec % 60) : U.secS.replace('{s}', sec));
 
+const goal = $('#cc-goal'), ignore = $('#cc-ignore'), balance = $('#cc-balance');
+function checkLimit(s) {
+  // The only choices are the fixed limits rendered alongside the example.
+  const active = goal.selectedIndex > 0;
+  $('#cc-mode').hidden = balance.hidden = !active;
+  if (!active) return;
+  const left = Number(goal.value) - (ignore.checked ? s.noSpaces : s.chars);
+  balance.classList.toggle('over', left < 0);
+  balance.textContent = left === 0 ? U.exact : (left < 0 ? U.over : U.left).replace('{n}', n(Math.abs(left)));
+}
+
 let frame = 0, tracked = false;
 function update() {
   frame = 0;
   const t = input.value, s = stats(t, lang);
+  checkLimit(s);
   $('#cc-chars').textContent = n(s.chars);
   $('#cc-noSpaces').textContent = n(s.noSpaces);
   $('#cc-words').textContent = n(s.words);
@@ -47,6 +59,8 @@ function update() {
 const schedule = () => { if (!frame) frame = requestAnimationFrame(update); };
 
 input.addEventListener('input', schedule);
+goal.addEventListener('change', schedule);
+ignore.addEventListener('change', schedule);
 $('#cc-clear').addEventListener('click', () => { input.value = ''; update(); input.focus(); });
 $('#cc-copy').addEventListener('click', () => copy(input.value, U.copied));
 $('#cc-paste').addEventListener('click', async () => { const t = await paste(); if (t != null) { input.value = t; update(); } else input.focus(); });

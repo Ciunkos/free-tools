@@ -30,3 +30,19 @@
 #cc-top li.none { color: var(--muted); border: 0 } #cc-top li.none::before { content: none }
 .cc-sample { font-size: 1.2rem }
 @media (max-width: 640px) { .cc .wb-area { min-height: 150px; height: 150px } }
+
+.cc-target { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 10px 16px; border-top: 1px solid var(--line); font-size: .92rem }
+.cc-target [hidden] { display: none }
+.cc-target select { font: inherit; color: var(--ink); background: var(--surface); padding: 6px 10px; min-height: 44px; border: 1px solid var(--muted); border-radius: 8px }
+.cc-target .check { min-height: 44px }
+.cc-target output { font-weight: 700; font-variant-numeric: tabular-nums }
+.cc-target output.over { color: var(--ink); border-bottom: 3px solid #dc2626 }
+.cc-target a { margin-left: auto; padding: 8px 0 }
+#cc-example-title, #cc-in { scroll-margin-top: 88px }
+#cc-example { padding: 1rem; border-inline-start: 4px solid var(--link); background: var(--soft); color: var(--ink) }
+.cc-estimates { font-variant-numeric: tabular-nums }
+@media (max-width: 640px) {
+  .cc-target a { margin-left: 0 }
+  .cc-target select { font-size: 16px }
+  .cc-estimates th, .cc-estimates td { padding: 8px }
+}
