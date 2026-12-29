@@ -10,24 +10,29 @@ export const ID = 'send-files';
 
 const C = {
   en: {
-    title: 'Send Files Between Devices: Free, No Upload, No Sign-Up',
-    ogTitle: 'Send files and folders straight to another device',
-    metaDescription: 'Send files and whole folders from a computer or phone straight to another device with a link or QR code. Nothing is uploaded. No account, no size limit.',
+    title: 'Send and Receive Files Online for Free by Link or QR Code',
+    ogTitle: 'Send and receive files between devices by link or QR code',
+    metaDescription: 'Send files and folders or receive files online without an account. Share a link or scan a QR code, preview the files and save them on your phone or computer.',
     crumb: 'Send files',
-    h1: 'Send files to another device',
-    big: 'Send files and folders straight to another device.',
-    lead: 'Pick files or a whole folder, open the link or scan the QR code on the other device, and the files go straight there over an encrypted connection. Nothing is uploaded to a server, there is no account and no size limit. Phone to computer, computer to computer, any browser.',
-    przemo: 'I set up a new laptop and wanted my whole projects folder on it. Every option meant uploading gigabytes to someone’s cloud and downloading them again, finding a USB stick, or hoping AirDrop works between two different systems. The small things were worse: I take a screenshot on my phone and send it to myself on Slack, only to get it onto the computer on my desk.\n\nSo I built this. Pick a folder, scan the code with the other device, done. The files go from one browser straight to the other, at full Wi-Fi speed when both are at home, and never sit on anyone’s server. I use it for screenshots every day.',
+    h1: 'Send files or receive them online',
+    big: 'Which device has the files?',
+    lead: 'To send files, choose them on the device that has them. To receive files online, create a link on the device where you want to save them. Both browsers need to stay open until the transfer finishes.',
+    przemo: 'I built this to move a folder of projects to a new laptop. For a screenshot from my phone, I start on the laptop, choose **Receive files** and scan the QR code with my phone.',
     more: 'How it works ↓',
     ui: {
       dropHere: 'Drop to send', chooseFiles: 'Choose files', chooseFolder: 'Choose a folder',
       hint: 'or drop them anywhere, or paste a screenshot', hintTouch: 'Photos, videos, any files',
-      receive: 'Receive on this device instead', manual: 'Connect with codes, no server',
-      private: 'Straight from this browser to the other one, encrypted. Never uploaded.',
+      receive: 'Receive files', manual: 'Connect using manual codes',
+      here: 'On this device',
+      there: 'On another device',
+      sendHint: 'Choose files here and share the link.',
+      receiveHint: 'Get a link or QR code for the sender. Review the files here before saving.',
+      already: 'Already have a link?',
+      openIt: 'Open it in your browser. Keep both tabs open until the transfer finishes.',
       clutter: 'Skip system files (.DS_Store, Thumbs.db)',
       openOther: 'Open this on the other device', openOtherReceive: 'Send files to this device',
       openSub: 'Scan the code with the other device’s camera, or send yourself the link.',
-      openSubReceive: 'Scan the code with your phone’s camera, pick files there, and they arrive here.', openSubReceiveTouch: 'Scan this code with the other device’s camera, or share the link with it. Files picked there arrive here.',
+      openSubReceive: 'Scan this QR code on the device with the files or send the link to its owner. Choose the files there, then review and accept them here.',
       link: 'Link to this transfer', copy: 'Copy link', copied: 'Link copied', share: 'Share',
       waiting: 'Waiting for the other device. Keep this page open.',
       waitingReceive: 'Waiting for files. Keep this page open.',
@@ -79,19 +84,23 @@ const C = {
       badCode: 'That is not a code from this page.', codeCopy: 'Copy code', cameraFail: 'The camera is not available. Paste the code instead.',
       manualLost: 'The connection was lost. Make new codes to continue.', back: 'Back'
     },
-    howH: 'How it works',
+    howH: 'How to send files by link or QR code',
     steps: [
       ['Pick what to send', 'Choose files, a whole folder, or drop them on the page. On a computer you can paste a screenshot with **⌘V** or **Ctrl+V**.'],
       ['Open the link on the other device', 'Scan the QR code with a phone’s camera, or send the link to yourself however you like. The other device sees the names, sizes and previews first.'],
       ['Accept and save', 'The files travel straight between the two browsers. Save them into a folder (Chrome, Edge), as one .zip, or one by one; on a phone, straight to Photos.']
     ],
-    receiveH: 'From a phone to this computer',
-    receiveP: 'Press **Receive on this device instead**. The computer shows a QR code; scan it with the phone, pick photos or files there, and accept them here. It is the quickest way to get a screenshot from a phone onto a computer without messaging it to yourself.',
+    receiveH: 'How to receive files from a phone or another computer',
+    receiveSteps: [
+      ['Start on the receiving device', 'Choose **Receive files** on the device where you want to save the files. Leave that tab open.'],
+      ['Connect the sender', 'On the device with the files, scan the QR code or open the link. Choose photos, files or a folder there. Only share the link with the person sending the files.'],
+      ['Review before saving', 'On the receiving device, check the file names and sizes. Leave out anything you don’t want, then accept the transfer and save the files.']
+    ],
     privateH: 'Private by design',
     privateP: [
-      'Files go over a WebRTC data channel between the two browsers, encrypted with DTLS. They are never uploaded, stored or seen by a server, including mine.',
-      'To find each other, the two browsers exchange a few kilobytes of connection details through a small relay at ciunkos.com. The link carries a random 256-bit key after the **#**, a part browsers never send to any server. The relay only sees a fingerprint of it, so knowing its address does not let anyone in. Every connection detail is signed with that key, so not even the relay could slip in between.',
-      'When two networks block a direct connection, a TURN relay can pass the encrypted data through. It still cannot read it. Without that, the page tells you to put both devices on the same Wi-Fi.'
+      'The browsers try to connect directly. If they need a relay, it forwards the encrypted data. The link opens a live transfer and does not hold a copy of the files.',
+      'Share the link only with the intended recipient. Anyone with the full link can try to join while the transfer is open.'
+
     ],
     saveH: 'Where the files go', saveTable: 'Saving, device by device',
     saveRows: [
@@ -109,39 +118,46 @@ const C = {
     manualH: 'No server at all: codes instead of a link',
     manualP: 'Press **Connect with codes, no server**. This device makes a code (as a QR code and as text); the other device scans or pastes it and answers with its own code, which goes back the same way. Then the two connect directly. It works without the signaling relay and is handy on a network you do not trust, but it needs a direct path between the devices.',
     faq: [
-      { q: 'Is there a file size limit?', a: 'No. Files are streamed in small pieces, so a 50 GB folder works like a 5 MB photo. In Chrome and Edge the receiving side writes straight to disk. Safari and Firefox keep a .zip or separate files in memory until the end, which limits them to a few gigabytes. Through the relay (when the two devices cannot connect directly) one transfer can be up to 5 GB.' },
-      { q: 'Are my files uploaded anywhere?', a: 'No. They go from one browser to the other over an encrypted WebRTC connection. Only a few kilobytes of connection details pass through the signaling relay, signed with a key that never leaves the two devices. When a relay is needed for the data itself, it passes encrypted bytes it cannot read.' },
+      { q: 'How do I receive files online?', a: 'Choose **Receive files** to make a link or QR code for the sender. If the sender already gave you a link, open that link instead. Review the files and accept the ones you want.' },
+      { q: 'Can I open a transfer link later?', a: 'The link connects two open browsers. It does not store a copy for later. If the sender closed the page, ask them to pick the files again and send a fresh link.' },
+      { q: 'Is there a file size limit?', a: 'A relay can carry up to 5 GB per transfer. For a larger folder, try a direct connection on the same Wi-Fi and save to disk in desktop Chrome or Edge. If your browser builds a ZIP in memory, available memory also limits the download.' },
+      { q: 'Are my files uploaded anywhere?', a: 'The browsers try to connect directly. If they need a relay, it forwards the encrypted data. The link opens a live transfer and does not hold a copy of the files.' },
       { q: 'Do both devices need to be on the same Wi-Fi?', a: 'No, but it is the fastest. Across different networks the browsers usually still connect directly. When strict networks block that, the transfer goes through a relay, up to 5 GB.' },
-      { q: 'How do I send a screenshot from my phone to my computer?', a: 'On the computer press **Receive on this device instead**. Scan the QR code with the phone, pick the screenshot, and accept it on the computer. Or the other way: on the computer, paste a screenshot with ⌘V and scan the code with the phone.' },
+      { q: 'How do I send a screenshot from my phone to my computer?', a: 'On the computer press **Receive files**. Scan the QR code with the phone, pick the screenshot, and accept it on the computer. Or the other way: on the computer, paste a screenshot with ⌘V and scan the code with the phone.' },
       { q: 'Can I send a whole folder?', a: 'Yes. Choose a folder or drop it on the page; its subfolders come along. The other side can save it into a folder as it was, or as one .zip. System files like .DS_Store are left out unless you untick that.' },
-      { q: 'Can someone else open my link?', a: 'Only someone who has the whole link. Its key is 256 random bits, so it cannot be guessed. The sending page shows every device that connects, and the transfer lasts only while that page is open.' },
+      { q: 'Can someone else open my link?', a: 'Share the link only with the intended recipient. Anyone with the full link can try to join while the transfer is open.' },
       { q: 'Does it work on iPhone and Android?', a: 'Yes, in Safari, Chrome and other current browsers. On a phone, received photos and videos can go straight to Photos through the share sheet. Keep the screen on while sending; a locked phone pauses the page.' },
       { q: 'What happens if the connection drops?', a: 'The transfer pauses and picks up where it stopped when the connection is back, as long as both pages stay open.' },
       { q: 'Can I see the devices around me, like AirDrop?', a: 'Yes, on the same network. Every device with this page open on your Wi-Fi shows up under **Devices nearby**: tap one and it is asked to accept your files. A web page cannot use Bluetooth to find other devices (browsers only let it talk to accessories), so the page finds them by network instead. Not there? Some networks hide devices from each other; the link and QR code always work.' },
       { q: 'Who can see my device under Devices nearby?', a: 'Only pages open on the same network (the same public address), and only while this page is open. They see a made-up name and the kind of device, nothing else, and you can rename it or switch off **Visible to devices on this network**. Nothing arrives without your tap. For a nearby invitation the link’s key passes through the server once, so for the most private transfers use the QR code or the link, whose key never reaches it.' },
-      { q: 'Is it free?', a: 'Yes. No account, no ads, no limits. The files never cost me anything to move, because they never pass through my servers.' },
+      { q: 'Is it free?', a: 'Yes. You can send and receive files without an account. Keep both devices online until the transfer finishes.' },
       { q: 'Which browsers can save into a folder?', a: 'Chrome, Edge, Opera and other Chromium browsers on a computer. Safari and Firefox save a .zip or separate files instead.' }
     ]
   },
   pl: {
-    title: 'Przesyłanie plików między urządzeniami: za darmo, bez wysyłania',
-    ogTitle: 'Prześlij pliki i foldery prosto na inne urządzenie',
-    metaDescription: 'Prześlij pliki i całe foldery z komputera albo telefonu prosto na inne urządzenie przez link lub kod QR. Nic nie trafia na serwer. Bez konta i limitu.',
+    title: 'Wysyłaj i odbieraj pliki za darmo przez link lub kod QR',
+    ogTitle: 'Przesyłanie plików między urządzeniami przez link lub kod QR',
+    metaDescription: 'Wyślij plik linkiem lub odbierz zdjęcia z telefonu na komputerze. Zeskanuj kod QR, sprawdź listę plików i zapisz wybrane. Za darmo i bez konta.',
     crumb: 'Prześlij pliki',
-    h1: 'Prześlij pliki na inne urządzenie',
-    big: 'Pliki i foldery prosto na inne urządzenie.',
-    lead: 'Wybierz pliki albo cały folder, otwórz link lub zeskanuj kod QR na drugim urządzeniu, a pliki pójdą prosto tam szyfrowanym połączeniem. Nic nie trafia na serwer, nie ma konta ani limitu rozmiaru. Z telefonu na komputer, z komputera na komputer, w każdej przeglądarce.',
-    przemo: 'Konfigurowałem nowego laptopa i chciałem mieć na nim cały folder z projektami. Każda opcja oznaczała wysłanie gigabajtów do czyjejś chmury i pobranie ich z powrotem, szukanie pendrive’a albo nadzieję, że AirDrop zadziała między dwoma różnymi systemami. Z drobiazgami było jeszcze gorzej: robię zrzut ekranu na telefonie i wysyłam go sobie na Slacku, tylko po to, żeby trafił na komputer na biurku.\n\nZrobiłem więc to. Wybierasz folder, skanujesz kod drugim urządzeniem i gotowe. Pliki idą z jednej przeglądarki prosto do drugiej, w domu z pełną prędkością Wi-Fi, i nigdy nie leżą na niczyim serwerze. Używam tego do zrzutów ekranu codziennie.',
+    h1: 'Prześlij pliki lub odbierz je online',
+    big: 'Gdzie są pliki?',
+    lead: 'Jeśli masz pliki na tym urządzeniu, wybierz je i udostępnij link. Jeśli chcesz je tutaj zapisać, wybierz **Odbierz pliki**. Obie strony muszą pozostać otwarte do końca przesyłania.',
+    przemo: 'Zrobiłem to narzędzie, żeby przenieść folder z projektami na nowy laptop. Kiedy potrzebuję zrzutu ekranu z telefonu, wybieram na laptopie **Odbierz pliki** i skanuję kod QR telefonem.',
     more: 'Jak to działa ↓',
     ui: {
       dropHere: 'Upuść, żeby wysłać', chooseFiles: 'Wybierz pliki', chooseFolder: 'Wybierz folder',
       hint: 'albo upuść je w dowolnym miejscu lub wklej zrzut ekranu', hintTouch: 'Zdjęcia, filmy, dowolne pliki',
-      receive: 'Odbierz pliki na tym urządzeniu', manual: 'Połącz kodami, bez serwera',
-      private: 'Prosto z tej przeglądarki do drugiej, szyfrowane. Nigdy nie trafia na serwer.',
+      receive: 'Odbierz pliki', manual: 'Połącz urządzenia ręcznie',
+      here: 'Na tym urządzeniu',
+      there: 'Na innym urządzeniu',
+      sendHint: 'Wybierz pliki i udostępnij link do nich.',
+      receiveHint: 'Utwórz link lub kod QR dla nadawcy. Tutaj sprawdzisz pliki przed zapisem.',
+      already: 'Masz już link?',
+      openIt: 'Otwórz go w przeglądarce. Zostaw obie karty otwarte do końca przesyłania.',
       clutter: 'Pomiń pliki systemowe (.DS_Store, Thumbs.db)',
       openOther: 'Otwórz to na drugim urządzeniu', openOtherReceive: 'Wyślij pliki na to urządzenie',
       openSub: 'Zeskanuj kod aparatem drugiego urządzenia albo wyślij sobie link.',
-      openSubReceive: 'Zeskanuj kod aparatem telefonu, wybierz tam pliki, a trafią tutaj.', openSubReceiveTouch: 'Zeskanuj ten kod aparatem drugiego urządzenia albo udostępnij mu link. Pliki wybrane tam trafią tutaj.',
+      openSubReceive: 'Zeskanuj kod QR urządzeniem, na którym są pliki, albo wyślij link nadawcy. Wybierz pliki na tamtym urządzeniu, a tutaj sprawdź je i zaakceptuj.',
       link: 'Link do tego przesyłania', copy: 'Kopiuj link', copied: 'Skopiowano link', share: 'Udostępnij',
       waiting: 'Czekam na drugie urządzenie. Nie zamykaj tej strony.',
       waitingReceive: 'Czekam na pliki. Nie zamykaj tej strony.',
@@ -197,19 +213,23 @@ const C = {
       badCode: 'To nie jest kod z tej strony.', codeCopy: 'Kopiuj kod', cameraFail: 'Aparat jest niedostępny. Wklej kod.',
       manualLost: 'Połączenie zerwane. Utwórz nowe kody, żeby kontynuować.', back: 'Wróć'
     },
-    howH: 'Jak to działa',
+    howH: 'Jak wysłać plik linkiem lub kodem QR?',
     steps: [
       ['Wybierz, co wysłać', 'Wybierz pliki, cały folder albo upuść je na stronę. Na komputerze możesz wkleić zrzut ekranu przez **⌘V** albo **Ctrl+V**.'],
       ['Otwórz link na drugim urządzeniu', 'Zeskanuj kod QR aparatem telefonu albo wyślij sobie link, jak chcesz. Drugie urządzenie najpierw widzi nazwy, rozmiary i podglądy.'],
       ['Zaakceptuj i zapisz', 'Pliki idą prosto między dwiema przeglądarkami. Zapisz je do folderu (Chrome, Edge), jako jeden .zip albo osobno; na telefonie prosto do Zdjęć.']
     ],
-    receiveH: 'Z telefonu na ten komputer',
-    receiveP: 'Naciśnij **Odbierz pliki na tym urządzeniu**. Komputer pokaże kod QR; zeskanuj go telefonem, wybierz tam zdjęcia albo pliki i zaakceptuj je tutaj. To najszybszy sposób, żeby przenieść zrzut ekranu z telefonu na komputer bez wysyłania go sobie w komunikatorze.',
+    receiveH: 'Jak odebrać pliki z telefonu lub innego komputera?',
+    receiveSteps: [
+      ['Zacznij na urządzeniu odbiorcy', 'Na urządzeniu, na którym chcesz zapisać pliki, wybierz **Odbierz pliki**. Zostaw tę kartę otwartą.'],
+      ['Połącz drugie urządzenie', 'Na urządzeniu z plikami zeskanuj kod QR lub otwórz link. Wybierz tam zdjęcia, pliki lub folder. Link udostępnij tylko nadawcy.'],
+      ['Sprawdź, co zapisujesz', 'Na urządzeniu odbiorcy sprawdź nazwy i rozmiary plików. Odznacz te, których nie potrzebujesz. Zaakceptuj przesyłanie i zapisz pliki.']
+    ],
     privateH: 'Prywatne z założenia',
     privateP: [
-      'Pliki idą kanałem danych WebRTC między dwiema przeglądarkami, szyfrowane przez DTLS. Nigdy nie są wysyłane, przechowywane ani oglądane przez serwer, także mój.',
-      'Żeby się znaleźć, przeglądarki wymieniają kilka kilobajtów danych połączenia przez mały przekaźnik na ciunkos.com. Link zawiera losowy 256-bitowy klucz po znaku **#**, a tej części przeglądarki nigdy nie wysyłają do serwera. Przekaźnik widzi tylko jego odcisk, więc sama znajomość adresu nikogo nie wpuści. Każda informacja o połączeniu jest podpisana tym kluczem, więc nawet przekaźnik nie mógłby się wcisnąć pomiędzy.',
-      'Gdy dwie sieci blokują bezpośrednie połączenie, serwer TURN może przepuścić zaszyfrowane dane. Nadal nie może ich odczytać. Bez niego strona podpowie, żeby podłączyć oba urządzenia do tego samego Wi-Fi.'
+      'Przeglądarki próbują połączyć się bezpośrednio. Jeśli potrzebują serwera pośredniczącego, przekazuje on zaszyfrowane dane. Link służy do połączenia urządzeń i nie przechowuje kopii plików.',
+      'Udostępnij link tylko właściwej osobie. Każdy, kto ma pełny link, może spróbować dołączyć, dopóki strona przesyłania jest otwarta.'
+
     ],
     saveH: 'Gdzie trafiają pliki', saveTable: 'Zapisywanie na różnych urządzeniach',
     saveRows: [
@@ -227,17 +247,19 @@ const C = {
     manualH: 'Zupełnie bez serwera: kody zamiast linku',
     manualP: 'Naciśnij **Połącz kodami, bez serwera**. To urządzenie tworzy kod (jako kod QR i jako tekst); drugie skanuje go albo wkleja i odpowiada swoim kodem, który wraca tą samą drogą. Potem oba łączą się bezpośrednio. Działa bez przekaźnika sygnalizacji i przydaje się w sieci, której nie ufasz, ale wymaga bezpośredniej drogi między urządzeniami.',
     faq: [
-      { q: 'Czy jest limit rozmiaru?', a: 'Nie. Pliki idą małymi kawałkami, więc folder 50 GB działa jak zdjęcie 5 MB. W Chrome i Edge strona odbierająca zapisuje prosto na dysk. Safari i Firefox trzymają .zip albo osobne pliki w pamięci do końca, co ogranicza je do kilku gigabajtów. Przez przekaźnik (gdy urządzenia nie mogą połączyć się bezpośrednio) jedno przesłanie może mieć do 5 GB.' },
-      { q: 'Czy moje pliki są gdzieś wysyłane?', a: 'Nie. Idą z jednej przeglądarki do drugiej szyfrowanym połączeniem WebRTC. Przez przekaźnik sygnalizacji przechodzi tylko kilka kilobajtów danych połączenia, podpisanych kluczem, który nie opuszcza obu urządzeń. Gdy dane muszą iść przez serwer pośredniczący, przechodzą przez niego zaszyfrowane i nie da się ich odczytać.' },
+      { q: 'Jak odebrać pliki przez internet?', a: 'Wybierz **Odbierz pliki**, żeby utworzyć link lub kod QR dla nadawcy. Jeśli masz już link od nadawcy, wystarczy go otworzyć. Sprawdź listę i zaakceptuj wybrane pliki.' },
+      { q: 'Czy mogę pobrać pliki z linku później?', a: 'Link łączy dwie otwarte przeglądarki. Nie przechowuje kopii plików. Jeśli nadawca zamknął kartę, poproś o ponowne wybranie plików i nowy link.' },
+      { q: 'Czy jest limit rozmiaru?', a: 'Przez serwer pośredniczący można przesłać do 5 GB naraz. Przy większym folderze spróbuj połączyć urządzenia bezpośrednio w tej samej sieci Wi-Fi. Na komputerze w Chrome lub Edge możesz zapisywać pliki od razu na dysku. Jeśli przeglądarka tworzy ZIP w pamięci, rozmiar ogranicza też dostępna pamięć.' },
+      { q: 'Czy moje pliki są gdzieś wysyłane?', a: 'Przeglądarki próbują połączyć się bezpośrednio. Jeśli potrzebują serwera pośredniczącego, przekazuje on zaszyfrowane dane. Link służy do połączenia urządzeń i nie przechowuje kopii plików.' },
       { q: 'Czy oba urządzenia muszą być w tym samym Wi-Fi?', a: 'Nie, ale tak jest najszybciej. Między różnymi sieciami przeglądarki zwykle i tak łączą się bezpośrednio. Gdy restrykcyjne sieci to blokują, przesyłanie idzie przez przekaźnik, do 5 GB.' },
-      { q: 'Jak przesłać zrzut ekranu z telefonu na komputer?', a: 'Na komputerze naciśnij **Odbierz pliki na tym urządzeniu**. Zeskanuj kod QR telefonem, wybierz zrzut i zaakceptuj go na komputerze. Albo odwrotnie: na komputerze wklej zrzut przez ⌘V i zeskanuj kod telefonem.' },
+      { q: 'Jak przesłać zrzut ekranu z telefonu na komputer?', a: 'Na komputerze naciśnij **Odbierz pliki**. Zeskanuj kod QR telefonem, wybierz zrzut i zaakceptuj go na komputerze. Albo odwrotnie: na komputerze wklej zrzut przez ⌘V i zeskanuj kod telefonem.' },
       { q: 'Czy mogę wysłać cały folder?', a: 'Tak. Wybierz folder albo upuść go na stronę; podfoldery idą razem z nim. Druga strona może zapisać go do folderu w tej samej postaci albo jako jeden .zip. Pliki systemowe, takie jak .DS_Store, są pomijane, chyba że odznaczysz tę opcję.' },
-      { q: 'Czy ktoś inny może otworzyć mój link?', a: 'Tylko ktoś, kto ma cały link. Jego klucz to 256 losowych bitów, więc nie da się go zgadnąć. Strona wysyłająca pokazuje każde urządzenie, które się połączy, a przesyłanie trwa tylko, dopóki ta strona jest otwarta.' },
+      { q: 'Czy ktoś inny może otworzyć mój link?', a: 'Udostępnij link tylko właściwej osobie. Każdy, kto ma pełny link, może spróbować dołączyć, dopóki strona przesyłania jest otwarta.' },
       { q: 'Czy działa na iPhonie i Androidzie?', a: 'Tak, w Safari, Chrome i innych aktualnych przeglądarkach. Na telefonie odebrane zdjęcia i filmy trafią prosto do Zdjęć przez arkusz udostępniania. Nie wygaszaj ekranu podczas wysyłania; zablokowany telefon wstrzymuje stronę.' },
       { q: 'Co się stanie, gdy połączenie się zerwie?', a: 'Przesyłanie się zatrzyma i ruszy od miejsca, w którym przerwało, gdy połączenie wróci, o ile obie strony są otwarte.' },
       { q: 'Czy widzę urządzenia wokół mnie, jak w AirDrop?', a: 'Tak, w tej samej sieci. Każde urządzenie z otwartą tą stroną w Twoim Wi-Fi pojawia się w **Urządzenia w pobliżu**: stuknij je, a dostanie prośbę o przyjęcie plików. Strona internetowa nie może szukać innych urządzeń przez Bluetooth (przeglądarki pozwalają jej rozmawiać tylko z akcesoriami), więc szuka ich po sieci. Nie ma go na liście? Niektóre sieci ukrywają urządzenia przed sobą; link i kod QR działają zawsze.' },
       { q: 'Kto widzi moje urządzenie w Urządzeniach w pobliżu?', a: 'Tylko strony otwarte w tej samej sieci (pod tym samym publicznym adresem) i tylko wtedy, gdy ta strona jest otwarta. Widzą wymyśloną nazwę i rodzaj urządzenia, nic więcej. Nazwę możesz zmienić albo wyłączyć **Widoczne dla urządzeń w tej sieci**. Nic nie przyjdzie bez Twojego stuknięcia. Przy zaproszeniu w pobliżu klucz linku raz przechodzi przez serwer, więc przy najbardziej prywatnych plikach użyj kodu QR albo linku, których klucz nigdy do niego nie trafia.' },
-      { q: 'Czy to jest darmowe?', a: 'Tak. Bez konta, bez reklam, bez limitów. Przesyłanie plików nic mnie nie kosztuje, bo nie przechodzą przez moje serwery.' },
+      { q: 'Czy to jest darmowe?', a: 'Tak. Wysyłanie i odbieranie plików jest bezpłatne i nie wymaga konta. Oba urządzenia muszą pozostać połączone do końca przesyłania.' },
       { q: 'Które przeglądarki zapisują do folderu?', a: 'Chrome, Edge, Opera i inne przeglądarki oparte na Chromium na komputerze. Safari i Firefox zapisują zamiast tego .zip albo osobne pliki.' }
     ]
   }
@@ -258,11 +280,23 @@ function surface(lang, T, U, paths) {
     <h1 class="drop-h" id="drop-h">${esc(T.h1)}</h1>
     <div class="sf-home" id="sf-home">
       <p class="drop-big">${esc(T.big)}</p>
-      <div class="sf-actions">
-        <label class="drop-btn" for="sf-files">${GLYPH.files}<span>${esc(U.chooseFiles)}</span></label><input type="file" id="sf-files" class="sr" multiple>
-        <label class="drop-btn drop-btn-alt sf-folder-btn" for="sf-folder">${GLYPH.folder}<span>${esc(U.chooseFolder)}</span></label><input type="file" id="sf-folder" class="sr" webkitdirectory aria-label="${esc(U.chooseFolder)}">
+      <div class="sf-directions">
+        <section class="sf-direction" aria-labelledby="sf-here">
+          <h2 id="sf-here">${esc(U.here)}</h2>
+          <p>${esc(U.sendHint)}</p>
+          <div class="sf-actions">
+            <label class="drop-btn" for="sf-files">${GLYPH.files}<span>${esc(U.chooseFiles)}</span></label><input type="file" id="sf-files" class="sr" multiple>
+            <label class="drop-btn drop-btn-alt sf-folder-btn" for="sf-folder">${GLYPH.folder}<span>${esc(U.chooseFolder)}</span></label><input type="file" id="sf-folder" class="sr" webkitdirectory aria-label="${esc(U.chooseFolder)}">
+          </div>
+          <p class="drop-hint sf-hint">${esc(U.hint)}</p>
+        </section>
+        <section class="sf-direction" aria-labelledby="sf-there">
+          <h2 id="sf-there">${esc(U.there)}</h2>
+          <p id="sf-receive-hint">${esc(U.receiveHint)}</p>
+          <button type="button" class="drop-btn" id="sf-receive" aria-describedby="sf-receive-hint">${GLYPH.download}<span>${esc(U.receive)}</span></button>
+        </section>
       </div>
-      <p class="drop-hint sf-hint">${esc(U.hint)}</p>
+      <p class="sf-existing"><strong>${esc(U.already)}</strong> ${esc(U.openIt)}</p>
       <div class="sf-nearby" id="sf-nearby" hidden>
         <h2 class="sf-near-h"><span id="sf-near-h">${esc(U.nearbyH)}</span> <span class="sf-near-sub" id="sf-near-sub">${esc(U.nearbyTap)}</span></h2>
         <ul class="sf-near-list" id="sf-near-list" aria-label="${esc(U.nearbyH)}"></ul>
@@ -282,7 +316,6 @@ function surface(lang, T, U, paths) {
         </div>
       </div>
       <div class="sf-alt">
-        <button type="button" class="sf-chip" id="sf-receive">${GLYPH.download}<span>${esc(U.receive)}</span></button>
         <button type="button" class="sf-chip" id="sf-manual">${GLYPH.qr}<span>${esc(U.manual)}</span></button>
       </div>
       <label class="check sf-clutter"><input type="checkbox" id="sf-clutter" checked> ${esc(U.clutter)}</label>
@@ -291,7 +324,7 @@ function surface(lang, T, U, paths) {
       <div class="sf-card sf-connect" id="sf-connect" hidden>
         <div class="sf-qr" id="sf-qr" role="img" aria-label="${esc(U.link)}"></div>
         <div class="sf-connect-side">
-          <h2 class="sf-h" id="sf-connect-h">${esc(U.openOther)}</h2>
+          <h2 class="sf-h" id="sf-connect-h" tabindex="-1" aria-describedby="sf-connect-sub">${esc(U.openOther)}</h2>
           <p class="sf-sub" id="sf-connect-sub">${esc(U.openSub)}</p>
           <div class="sf-linkrow"><label class="sr" for="sf-url">${esc(U.link)}</label><input id="sf-url" class="sf-url" readonly spellcheck="false"><button type="button" class="btn btn-sm" id="sf-copy">${GLYPH.copy}<span>${esc(U.copy)}</span></button><button type="button" class="btn btn-sm" id="sf-share" hidden>${GLYPH.share}<span>${esc(U.share)}</span></button></div>
         </div>
@@ -338,12 +371,9 @@ function surface(lang, T, U, paths) {
 
 function body(lang, T) {
   return `
-<section aria-labelledby="how"><h2 id="how">${esc(T.howH)}</h2>
-  <ol class="steps sf-steps">${T.steps.map(([h, p]) => `<li><h3>${esc(h)}</h3><p>${inline(p)}</p></li>`).join('')}</ol>
-</section>
-<section aria-labelledby="receive-h"><h2 id="receive-h">${esc(T.receiveH)}</h2>
-  <p>${inline(T.receiveP)}</p>
-</section>
+${[['how', T.howH, T.steps], ['receive-h', T.receiveH, T.receiveSteps]].map(([id, title, steps]) => `<section aria-labelledby="${id}"><h2 id="${id}">${esc(title)}</h2>
+  <ol class="steps sf-steps">${steps.map(([h, p]) => `<li><h3>${esc(h)}</h3><p>${inline(p)}</p></li>`).join('')}</ol>
+</section>`).join('\n')}
 <section aria-labelledby="private-h"><h2 id="private-h">${esc(T.privateH)}</h2>
   ${T.privateP.map((p) => `<p>${inline(p)}</p>`).join('\n  ')}
 </section>
@@ -368,8 +398,8 @@ export function render({ lang, wersja, updated }) {
   const ld = [
     { '@context': 'https://schema.org', '@type': 'WebPage', '@id': url, url, name: T.title, description: T.metaDescription, inLanguage: lang, mainEntity: { '@id': url + '#app' } },
     { ...webApp({ id: ID, lang, url, C: T }), featureList: (lang === 'pl'
-      ? ['Pliki i całe foldery, bez limitu rozmiaru', 'Bezpośrednio między przeglądarkami (WebRTC, szyfrowanie DTLS)', 'Link i kod QR z 256-bitowym kluczem', 'Podgląd nazw, rozmiarów i miniatur przed akceptacją', 'Zapis do folderu, jako .zip albo osobno', 'Z telefonu na komputer i odwrotnie', 'Wznawianie po zerwanym połączeniu', 'Tryb bez serwera: kody QR']
-      : ['Files and whole folders, no size limit', 'Straight between browsers (WebRTC, DTLS encryption)', 'Link and QR code with a 256-bit key', 'Preview of names, sizes and thumbnails before accepting', 'Save into a folder, as a .zip or separately', 'Phone to computer and back', 'Resumes after a dropped connection', 'No-server mode with QR codes']) },
+      ? ['Wysyłanie i odbieranie plików oraz folderów', 'Bezpośrednio między przeglądarkami (WebRTC, szyfrowanie DTLS)', 'Link i kod QR z 256-bitowym kluczem', 'Podgląd nazw, rozmiarów i miniatur przed akceptacją', 'Zapis do folderu, jako .zip albo osobno', 'Z telefonu na komputer i odwrotnie', 'Wznawianie po zerwanym połączeniu', 'Tryb bez serwera: kody QR']
+      : ['Send and receive files and folders', 'Straight between browsers (WebRTC, DTLS encryption)', 'Link and QR code with a 256-bit key', 'Preview of names, sizes and thumbnails before accepting', 'Save into a folder, as a .zip or separately', 'Phone to computer and back', 'Resumes after a dropped connection', 'No-server mode with QR codes']) },
     faqLd(T.faq)
   ];
   return shell({

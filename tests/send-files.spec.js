@@ -701,3 +701,33 @@ test('a link opened in a tab that already shows the page joins the transfer (onl
   expect(errors).toEqual([]);
   await close();
 });
+
+for (const [path, lang, label, title, question] of [
+  ['/free-tools/send-files', 'en', 'Receive files', /send and receive files online/i, 'How do I receive files online?'],
+  ['/darmowe-narzedzia/przeslij-pliki', 'pl', 'Odbierz pliki', /wysyłaj i odbieraj pliki/i, 'Jak odebrać pliki przez internet?']
+]) {
+  test(`send and receive entry points work by keyboard and explain the transfer link in ${lang}`, async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    await page.goto(path);
+    await expect(page).toHaveTitle(title);
+    const receive = page.getByRole('button', { name: label, exact: true });
+    await expect(receive).toBeInViewport({ ratio: 1 });
+    await expect(page.locator('#sf-home label[for="sf-files"]').first()).toBeInViewport();
+    await expect(page.locator('#sf-home #sf-receive')).toHaveAccessibleDescription(/QR/);
+    await expect(page.locator('#sf-home')).toContainText(lang === 'pl' ? 'Masz już link' : 'Already have a link');
+    expect(await page.locator('#sf-receive').evaluate((node) => Boolean(node.compareDocumentPosition(document.querySelector('#sf-nearby')) & Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true);
+    const graph = JSON.parse(await page.locator('script[type="application/ld+json"]').textContent())['@graph'];
+    const faq = graph.find((node) => node['@type'] === 'FAQPage').mainEntity;
+    expect(faq.some((item) => item.name === question && item.acceptedAnswer.text.includes(label))).toBe(true);
+    await expect(page.getByText(question, { exact: true })).toBeVisible();
+    await expect(page.locator('body')).not.toContainText(/no size limit|no limits|bez limitu rozmiaru|bez limitów/i);
+    await receive.press('Enter');
+    await expect(page.locator('#sf-connect-h')).toBeFocused();
+    await expect(page.locator('#sf-connect-sub')).toContainText('QR');
+    await expect(page.locator('#sf-qr')).toBeVisible();
+    await linkOf(page);
+    await expect(page.locator('#sf-new')).toHaveAttribute('href', path);
+    await page.locator('#sf-new').click();
+    await expect(receive).toBeVisible();
+  });
+}

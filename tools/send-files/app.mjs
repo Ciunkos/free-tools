@@ -122,7 +122,7 @@ async function startHost(mode) {
   els.url.value = url;
   els.connect.hidden = false;
   $('#sf-connect-h').textContent = mode === 'receive' ? U.openOtherReceive : U.openOther;
-  $('#sf-connect-sub').textContent = mode === 'receive' ? (touch ? U.openSubReceiveTouch : U.openSubReceive) : U.openSub;
+  $('#sf-connect-sub').textContent = mode === 'receive' ? U.openSubReceive : U.openSub;
   $('#sf-share').hidden = !(navigator.share && touch);
   await qrInto(els.qr, url);
   show('session');
@@ -131,6 +131,7 @@ async function startHost(mode) {
   render();
   renderNearby();
   hidePick();
+  if (mode === 'receive') $('#sf-connect-h').focus({ preventScroll: true });
   if (NEAR.target && mode === 'send') { invite(NEAR.target); NEAR.target = null; }
 }
 
@@ -799,7 +800,7 @@ function draw() {
     // On a phone, while someone nearby is asked, they lead; the link is a fallback below.
     els.connect.classList.toggle('is-asking', asking);
     const narrow = matchMedia('(max-width: 640px)').matches;
-    $('#sf-connect-sub').textContent = asking && narrow ? U.orShareLink : S.hostMode === 'receive' ? (touch ? U.openSubReceiveTouch : U.openSubReceive) : U.openSub;
+    $('#sf-connect-sub').textContent = asking && narrow ? U.orShareLink : S.hostMode === 'receive' ? U.openSubReceive : U.openSub;
     els.connect.hidden = someone && !S.moreOpen;
     els.more.hidden = !someone || S.moreOpen;
   }
