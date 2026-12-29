@@ -14,6 +14,7 @@
    Użycie: node scripts/indexnow.mjs [--dry]                                                                  */
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
+import { LANGS, LIVE, sciezka } from '../src/meta.mjs';
 
 const KLUCZ = '08dbbbbe0e3f16209c702ea9070b6a44';
 const HOST = 'ciunkos.com';
@@ -32,7 +33,12 @@ for (const u of adresy) {
 
 let bylo = {};
 try { if (existsSync(STAN)) bylo = JSON.parse(readFileSync(STAN, 'utf8')); } catch { bylo = {}; }
-const zmienione = Object.keys(teraz).filter((u) => bylo[u] !== teraz[u]);
+// Shared asset versions affect every HTML hash. A tool-only release can notify just its localized URLs.
+const tool = process.env.INDEXNOW_TOOL;
+if (tool !== undefined && !LIVE.includes(tool)) throw new Error('Unknown INDEXNOW_TOOL');
+const paths = tool ? new Set(LANGS.map((lang) => '/' + sciezka(tool, lang))) : null;
+const zmienione = Object.keys(teraz).filter((u) => bylo[u] !== teraz[u]
+  && (!paths || paths.has(new URL(u).pathname)));
 if (!zmienione.length) { console.log('IndexNow: nic nowego do zgłoszenia.'); process.exit(0); }
 if (dry) { console.log('IndexNow (--dry): zgłosiłbym ' + zmienione.length + ' adresów, m.in.\n  ' + zmienione.slice(0, 5).join('\n  ')); process.exit(0); }
 
