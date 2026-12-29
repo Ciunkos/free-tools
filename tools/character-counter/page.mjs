@@ -1,9 +1,11 @@
 /* Character counter: copy (EN, PL), the tool panel and the reference below it. Client: app.mjs + count.mjs. */
 import { esc, inline } from '../../src/html.mjs';
 import { toolPage, privateNote, i18nScript } from '../../src/shell.mjs';
-import { LIMITS } from './count.mjs';
+import { LIMITS, stats } from './count.mjs';
 
 export const ID = 'character-counter';
+
+const TARGETS = [300, 350, 512, 600, 1000, 1800];
 
 const LIMIT_NAMES = {
   en: { x: 'X (Twitter) post', linkedin: 'LinkedIn post', instagram: 'Instagram caption', threads: 'Threads post', bluesky: 'Bluesky post', 'yt-title': 'YouTube title', 'yt-desc': 'YouTube description', 'seo-title': 'Page title in Google', 'meta-desc': 'Meta description in Google' },
@@ -12,13 +14,15 @@ const LIMIT_NAMES = {
 
 const C = {
   en: {
-    title: 'Character Counter: Characters, Words and Limits as You Type',
-    metaDescription: 'Count characters with and without spaces, words, sentences and lines as you type, and see what fits on X, LinkedIn, Instagram, SMS and Google.',
+    title: 'Character Counter With and Without Spaces | Check Your Limit',
+    metaDescription: 'Count characters with and without spaces, words and emoji as you type. Check how much room you have left and see exactly what 300 characters look like.',
     crumb: 'Character counter',
-    h1: 'Character counter: characters, words and limits, live',
-    lead: 'Type or paste your text. You see characters with and without spaces, words, sentences, lines and reading time at once, and how much room is left on X, LinkedIn, Instagram, in an SMS or in a Google result.',
-    przemo: 'I count characters all the time: a meta description that has to fit in 160, a LinkedIn post, an SMS to a client, a translation billed per 1,800 characters. The counters I found either counted an emoji as two or four, disagreed with each other without saying why, or hid the number between ads.\n\nThis one counts what you see on the screen, shows the numbers other tools use next to it, and keeps your text in your browser.',
+    h1: 'Character counter with and without spaces',
+    lead: 'Paste your text to count characters and words. Choose a limit to see how much room you have left. A flag emoji counts as one character.',
+    przemo: 'I count characters all the time: a short meta description, a LinkedIn post, an SMS to a client, a translation billed per 1,800 characters. The counters I found either counted an emoji as two or four, disagreed with each other without saying why, or hid the number between ads.\n\nThis one counts what you see on the screen, shows the numbers other tools use next to it, and keeps your text in your browser.',
+    example: 'The library closes at 6 pm on Friday. If you need a book for the weekend, place a hold by noon. We will leave it in a numbered locker near the front door and send you a code. The code works until Monday morning. You can return your books through the slot on the left, even when the library is closed.',
     ui: {
+      goal: 'Character limit', off: 'No limit', ignore: 'Exclude spaces', exact: 'Exactly at the limit', exampleLink: 'See a 300-character example',
       text: 'Your text', paste: 'Paste', copy: 'Copy', clear: 'Clear', copied: 'Copied', placeholder: 'Type or paste your text here…',
       chars: 'characters', noSpaces: 'without spaces', words: 'words', sentences: 'sentences', paragraphs: 'paragraphs', lines: 'lines',
       reading: 'reading time', speaking: 'speaking time', pages: 'standard pages (1,800)', bytes: 'bytes (UTF-8)',
@@ -34,7 +38,7 @@ const C = {
     howP2: 'X counts differently again: most Latin letters weigh 1, Chinese, Japanese and Korean characters and emoji weigh 2, and every link counts as 23, whatever its length. The X row in the tool uses those rules.',
     limitsH: 'Character limits worth knowing',
     limitsHead: ['Where', 'Limit', 'Notes'],
-    limitNotes: { x: 'Standard accounts; links count as 23, CJK and emoji as 2.', linkedin: 'A post; the feed shows about the first 210 before “see more”.', instagram: 'A caption; the feed shows about the first 125.', threads: 'A post.', bluesky: 'A post.', 'yt-title': 'A video title.', 'yt-desc': 'A video description.', 'seo-title': 'Google cuts titles by width, roughly 50 to 60 characters.', 'meta-desc': 'Google shows roughly 155 to 160 characters on desktop, fewer on phones.' },
+    limitNotes: { x: 'Standard accounts; links count as 23, CJK and emoji as 2.', linkedin: 'A post; the feed shows about the first 210 before “see more”.', instagram: 'A caption; the feed shows about the first 125.', threads: 'A post.', bluesky: 'A post.', 'yt-title': 'A video title.', 'yt-desc': 'A video description.', 'seo-title': 'Google cuts titles by width, roughly 50 to 60 characters.', 'meta-desc': 'A writing target. Google can shorten a snippet to fit the screen.' },
     pageH: 'Standard page: 1,800 characters',
     pageP: 'Translators, editors and publishers in Poland, Germany and elsewhere price text by the standard page (strona znormalizowana, Normseite): 1,800 characters including spaces, about 250 to 300 English words. The tool shows how many standard pages your text is, to two decimal places.',
     faq: [
@@ -49,18 +53,20 @@ const C = {
     ]
   },
   pl: {
-    title: 'Licznik znaków: ze spacjami i bez, słowa, limity na żywo',
-    metaDescription: 'Policz znaki ze spacjami i bez, słowa, zdania i linie na bieżąco. Sprawdź, czy tekst zmieści się na X, LinkedInie, Instagramie, w SMS-ie i w Google.',
+    title: 'Licznik znaków ze spacjami i bez spacji | Sprawdź limit',
+    metaDescription: 'Policz znaki ze spacjami i bez spacji oraz słowa. Sprawdź, ile znaków zostało do limitu, i zobacz, jak wygląda tekst o długości dokładnie 300 znaków.',
     crumb: 'Licznik znaków',
-    h1: 'Licznik znaków: ze spacjami, bez spacji, słowa i limity',
-    lead: 'Wpisz albo wklej tekst. Od razu widzisz znaki ze spacjami i bez, słowa, zdania, linie i czas czytania, a także ile miejsca zostało na X, LinkedInie, Instagramie, w SMS-ie i w wyniku Google.',
-    przemo: 'Liczę znaki cały czas: meta description, które musi się zmieścić w 160, post na LinkedInie, SMS do klienta, tłumaczenie rozliczane za 1800 znaków. Liczniki, które znalazłem, albo liczyły emoji jako dwa czy cztery znaki, albo podawały różne wyniki bez wyjaśnienia, albo chowały liczbę między reklamami.\n\nTen liczy to, co widzisz na ekranie, obok pokazuje liczby, których używają inne narzędzia, a Twój tekst zostaje w Twojej przeglądarce.',
+    h1: 'Licznik znaków ze spacjami i bez spacji',
+    lead: 'Wklej tekst, żeby policzyć znaki i słowa. Wybierz limit, a zobaczysz, ile znaków możesz jeszcze dopisać. Emoji z flagą liczy się jako jeden znak.',
+    przemo: 'Liczę znaki cały czas: krótki opis strony, post na LinkedInie, SMS do klienta, tłumaczenie rozliczane za 1800 znaków. Liczniki, które znalazłem, albo liczyły emoji jako dwa czy cztery znaki, albo podawały różne wyniki bez wyjaśnienia, albo chowały liczbę między reklamami.\n\nTen liczy to, co widzisz na ekranie, obok pokazuje liczby, których używają inne narzędzia, a Twój tekst zostaje w Twojej przeglądarce.',
+    example: 'W piątek biblioteka jest czynna do osiemnastej. Jeśli chcesz odebrać książkę w weekend, zamów ją do południa. Zostawimy ją w małej skrytce przy wejściu i wyślemy Ci kod. Kod będzie ważny do poniedziałku rano. Książki możesz oddać przez wrzutnię po lewej stronie drzwi, także po zamknięciu biblioteki.',
     ui: {
+      goal: 'Limit znaków', off: 'Bez limitu', ignore: 'Pomiń spacje', exact: 'Dokładnie w limicie', exampleLink: 'Zobacz przykład na 300 znaków',
       text: 'Twój tekst', paste: 'Wklej', copy: 'Kopiuj', clear: 'Wyczyść', copied: 'Skopiowano', placeholder: 'Wpisz albo wklej tekst…',
       chars: 'znaki ze spacjami', noSpaces: 'bez spacji', words: 'słowa', sentences: 'zdania', paragraphs: 'akapity', lines: 'linie',
       reading: 'czas czytania', speaking: 'czas mówienia', pages: 'strony (1800 znaków)', bytes: 'bajty (UTF-8)',
       other: 'Inne liczby: {utf16} jednostek UTF-16 (tak liczy JavaScript i część stron), {cp} punktów kodowych, {spaces} spacji.',
-      limits: 'Gdzie się zmieści', left: 'zostało {n}', over: '{n} za dużo', guideline: 'wskazówka',
+      limits: 'Gdzie się zmieści', left: 'Zostało {n}', over: 'O {n} za dużo', guideline: 'wskazówka',
       sms: 'SMS', smsLine: '{units} jednostek {enc} · {seg} {msgs}', msg1: 'wiadomość', msgN: 'wiadomości', smsUcs: 'Te znaki przełączają SMS na Unicode (70 na wiadomość): {chars}',
       top: 'Najczęstsze słowa', none: 'Na razie brak słów.', remember: 'Zachowaj tekst w tej przeglądarce', minS: '{m} min {s} s', secS: '{s} s'
     },
@@ -71,7 +77,7 @@ const C = {
     howP2: 'X liczy jeszcze inaczej: większość liter łacińskich waży 1, znaki chińskie, japońskie, koreańskie i emoji ważą 2, a każdy link liczy się jako 23 bez względu na długość. Wiersz X w narzędziu stosuje te zasady.',
     limitsH: 'Limity znaków, które warto znać',
     limitsHead: ['Gdzie', 'Limit', 'Uwagi'],
-    limitNotes: { x: 'Zwykłe konta; linki liczą się jako 23, znaki CJK i emoji jako 2.', linkedin: 'Post; w feedzie widać około 210 pierwszych znaków przed „zobacz więcej”.', instagram: 'Opis posta; w feedzie widać około 125 pierwszych znaków.', threads: 'Post.', bluesky: 'Post.', 'yt-title': 'Tytuł filmu.', 'yt-desc': 'Opis filmu.', 'seo-title': 'Google ucina tytuły według szerokości, około 50 do 60 znaków.', 'meta-desc': 'Google pokazuje około 155 do 160 znaków na komputerze, mniej na telefonie.' },
+    limitNotes: { x: 'Zwykłe konta; linki liczą się jako 23, znaki CJK i emoji jako 2.', linkedin: 'Post; w feedzie widać około 210 pierwszych znaków przed „zobacz więcej”.', instagram: 'Opis posta; w feedzie widać około 125 pierwszych znaków.', threads: 'Post.', bluesky: 'Post.', 'yt-title': 'Tytuł filmu.', 'yt-desc': 'Opis filmu.', 'seo-title': 'Google ucina tytuły według szerokości, około 50 do 60 znaków.', 'meta-desc': 'Wskazówka przy pisaniu. Google może skrócić opis zależnie od szerokości ekranu.' },
     pageH: 'Strona znormalizowana: 1800 znaków',
     pageP: 'Tłumacze, redaktorzy i wydawcy rozliczają tekst stronami znormalizowanymi (stronami maszynopisu): 1800 znaków ze spacjami, czyli około 230 do 260 polskich słów. Arkusz wydawniczy to 40 000 znaków, czyli około 22 stron. Narzędzie pokazuje, ile stron ma Twój tekst, z dokładnością do dwóch miejsc po przecinku.',
     faq: [
@@ -96,6 +102,13 @@ function tool(lang, T) {
   <div class="wb-head"><label class="wb-label" for="cc-in">${esc(U.text)}</label>
     <div class="wb-actions"><button type="button" class="btn btn-sm" id="cc-paste">${esc(U.paste)}</button><button type="button" class="btn btn-sm" id="cc-copy">${esc(U.copy)}</button><button type="button" class="btn btn-sm" id="cc-clear">${esc(U.clear)}</button></div></div>
   <textarea class="wb-area" id="cc-in" rows="9" placeholder="${esc(U.placeholder)}"></textarea>
+  <div class="cc-target">
+    <label for="cc-goal">${esc(U.goal)}</label>
+    <select id="cc-goal"><option value="">${esc(U.off)}</option>${TARGETS.map(n => `<option value="${n}">${n}</option>`).join('')}</select>
+    <label class="check" hidden id="cc-mode"><input type="checkbox" id="cc-ignore"> ${esc(U.ignore)}</label>
+    <output id="cc-balance" for="cc-in cc-goal cc-ignore" hidden></output>
+    <a href="#cc-example-title">${esc(U.exampleLink)}</a>
+  </div>
   <div class="stats" aria-live="polite">${stat('chars', U.chars)}${stat('noSpaces', U.noSpaces)}${stat('words', U.words)}${stat('sentences', U.sentences)}${stat('paragraphs', U.paragraphs)}${stat('lines', U.lines)}${stat('reading', U.reading)}${stat('speaking', U.speaking)}${stat('pages', U.pages)}${stat('bytes', U.bytes)}</div>
   <p class="cc-other" id="cc-other"></p>
   <div class="cc-cols">
@@ -109,15 +122,36 @@ function tool(lang, T) {
 </div>`;
 }
 
+function example(lang, T) {
+  const pl = lang === 'pl';
+  const s = stats(T.example, lang);
+  const title = pl ? 'Ile słów ma 300 znaków ze spacjami?' : 'How many words are in 300 characters?';
+  const summary = pl
+    ? `W tym ogłoszeniu na ${s.chars} znaków ze spacjami mieści się ${s.words} słów. Bez spacji: ${s.noSpaces} znaków.`
+    : `This library notice fits ${s.words} words into ${s.chars} characters including spaces. Without spaces: ${s.noSpaces} characters.`;
+  return `<section aria-labelledby="cc-example-title">
+    <h2 id="cc-example-title">${title}</h2>
+    <p>${summary}</p>
+    <p id="cc-example">${esc(T.example)}</p>
+    <p>${pl ? 'Przy dłuższych słowach zmieścisz ich mniej. Szacunki w tabeli wynikają z proporcji słów do znaków w ogłoszeniu. Wynik zaokrąglamy do pełnych słów.' : 'Longer words leave room for fewer of them. These estimates use the ratio of words to characters in the notice, rounded to the nearest word.'}</p>
+    <table class="ref cc-estimates">
+      <thead><tr><th scope="col">${pl ? 'Znaki ze spacjami' : 'Characters with spaces'}</th><th scope="col">${pl ? 'Szacowana liczba słów' : 'Estimated words'}</th></tr></thead>
+      <tbody>${TARGETS.map(n => `<tr><th scope="row">${n}</th><td>${Math.round(n * s.words / s.chars)}</td></tr>`).join('')}</tbody>
+    </table>
+    <p><a href="#cc-in">${pl ? 'Policz znaki w swoim tekście' : 'Count the characters in your own text'}</a></p>
+  </section>`;
+}
+
 function body(lang, T) {
-  const U = T.ui;
   return `
+${example(lang, T)}
 <section aria-labelledby="how"><h2 id="how">${esc(T.howH)}</h2>
   <p>${esc(T.howP)}</p>
   <div class="table-wrap" role="region" aria-label="${esc((lang === 'pl' ? 'Tabela: ' : 'Table: ') + T.howH)}" tabindex="0"><table class="ref">
     <thead><tr>${T.howHead.map((h) => `<th scope="col">${esc(h)}</th>`).join('')}</tr></thead>
     <tbody>${T.howRows.map(([t, ...n]) => `<tr><th scope="row" class="cc-sample">${t}</th>${n.map((x) => `<td>${x}</td>`).join('')}</tr>`).join('')}</tbody>
   </table></div>
+  <p>${lang === 'pl' ? 'Wynik bez spacji pomija też tabulatory i znaki końca wiersza.' : 'The count without spaces also excludes tabs and line breaks.'} <a href="https://www.unicode.org/reports/tr29/">${lang === 'pl' ? 'Jak Unicode wyznacza granice znaków i słów' : 'How Unicode defines character and word boundaries'}</a></p>
   <p>${esc(T.howP2)}</p>
 </section>
 <section aria-labelledby="limits-ref"><h2 id="limits-ref">${esc(T.limitsH)}</h2>
